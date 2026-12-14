@@ -47,7 +47,7 @@ const defaultSongConfig: SongConfig = {
   routeBackingToMonitor: true,
   routeVocalToAudience: false,
   routeVocalToMonitor: true,
-  preferVideo: true
+  stageMode: 'video'
 };
 
 function App() {

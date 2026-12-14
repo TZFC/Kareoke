@@ -9,6 +9,7 @@ interface KaraokeLyricsViewProps {
   lines: KaraokeLine[];
   upcomingCount: number;
   currentTimeRef: React.MutableRefObject<number>;
+  overlay?: boolean;
 }
 
 const PAST_LINES_COUNT = 2;
@@ -33,7 +34,8 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   seekVersion,
   lines,
   upcomingCount,
-  currentTimeRef
+  currentTimeRef,
+  overlay = false
 }) => {
   const [primaryIndex, setPrimaryIndex] = useState<number>(() => (lines.length > 0 ? 0 : -1));
   const primaryIndexRef = useRef(primaryIndex);
@@ -69,9 +71,11 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
     const viewportHeight = viewport.clientHeight;
     if (viewportHeight <= 0) return;
 
-    // Place the active line at a steady anchor leaving room for 2 past lines above and N upcoming lines below
+    // In overlay mode anchor slightly lower so the top half of the video stays clear
     const totalSlots = PAST_LINES_COUNT + 1 + clampedUpcoming;
-    const anchorRatio = Math.max(0.32, Math.min(0.46, (PAST_LINES_COUNT + 0.5) / totalSlots));
+    const anchorRatio = overlay
+      ? Math.max(0.46, Math.min(0.62, (PAST_LINES_COUNT + 1.1) / totalSlots))
+      : Math.max(0.32, Math.min(0.46, (PAST_LINES_COUNT + 0.5) / totalSlots));
     const anchorY = viewportHeight * anchorRatio;
     const lineCenterY = activeEl.offsetTop + activeEl.offsetHeight / 2;
     const translateY = anchorY - lineCenterY;
@@ -92,7 +96,7 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
     const isInitial = !hasMountedPositionRef.current;
     updateTrackPosition(isInitial);
     hasMountedPositionRef.current = true;
-  }, [primaryIndex, lines, clampedUpcoming]);
+  }, [primaryIndex, lines, clampedUpcoming, overlay]);
 
   // Re-center immediately when viewport resizes (e.g., entering/exiting fullscreen)
   useEffect(() => {
@@ -103,7 +107,7 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
     });
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [lines, clampedUpcoming]);
+  }, [lines, clampedUpcoming, overlay]);
 
   // 60fps direct-DOM word sweep + shrinking countdown bar
   useEffect(() => {
@@ -207,6 +211,8 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   }, [lines, playing, seekVersion, currentTimeRef]);
 
   if (lines.length === 0) {
+    // In video overlay mode with no lyrics, leave the video completely unobstructed
+    if (overlay) return null;
     return (
       <div className="karaoke-empty">
         <span>{t(locale, 'karaokeNoLyrics')}</span>
@@ -217,7 +223,7 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   const safePrimary = primaryIndex >= 0 ? primaryIndex : 0;
 
   return (
-    <div className="karaoke-stage-lyrics">
+    <div className={`karaoke-stage-lyrics ${overlay ? 'is-overlay' : ''}`}>
       {/* Dedicated fixed countdown header so appearing/disappearing never shifts lyric lines */}
       <div ref={countdownWrapRef} className="karaoke-countdown" style={{ opacity: 0, visibility: 'hidden' }}>
         <div className="karaoke-countdown-header">
@@ -241,11 +247,13 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
               roleClass = 'is-current';
             } else if (delta < 0 && delta >= -PAST_LINES_COUNT) {
               // Keep 2 lines of past lyrics visible above the current line
-              opacity = delta === -1 ? 0.45 : 0.24;
+              opacity = overlay ? (delta === -1 ? 0.68 : 0.4) : delta === -1 ? 0.45 : 0.24;
               roleClass = 'is-past';
             } else if (delta > 0 && delta <= clampedUpcoming) {
               // Show upcoming N lines below the current line
-              opacity = Math.max(0.24, 0.72 - (delta - 1) * 0.14);
+              opacity = overlay
+                ? Math.max(0.42, 0.88 - (delta - 1) * 0.14)
+                : Math.max(0.24, 0.72 - (delta - 1) * 0.14);
               roleClass = 'is-upcoming';
             }
 

@@ -1,5 +1,7 @@
 import { Locale } from './i18n';
 
+export type StageMode = 'video' | 'overlay' | 'lyrics';
+
 export type SongConfig = {
   displayName?: string;
   instrumentalVolume: number;
@@ -16,7 +18,7 @@ export type SongConfig = {
   routeBackingToMonitor: boolean;
   routeVocalToAudience: boolean;
   routeVocalToMonitor: boolean;
-  preferVideo?: boolean;
+  stageMode?: StageMode;
 };
 
 export type SongItem = {

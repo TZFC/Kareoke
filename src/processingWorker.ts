@@ -61,7 +61,7 @@ const DEFAULT_SONG_CONFIG = {
   routeBackingToMonitor: true,
   routeVocalToAudience: false,
   routeVocalToMonitor: true,
-  preferVideo: true
+  stageMode: 'video'
 };
 
 const parentPort = (process as any).parentPort;

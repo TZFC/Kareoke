@@ -12,7 +12,7 @@ Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi
 
 ### 🎬 Studio Layout & Karaoke Stage
 - **Zero-Scroll Studio Workspace:** Compact header with an **Audio Devices** setup modal, full scrollable song library on the left, always-visible Stage + Transport + Live Mix & Routing Matrix in the center, and a 3-tab right panel (**Lyrics**, **Mic Mix**, **Notes / Score**).
-- **Original Video / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (smooth `playbackRate`-locked sync) and the **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
+- **Original Video / Video + Lyrics / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (smooth `playbackRate`-locked sync), **Video + Lyrics** (overlaid karaoke lyrics with crisp dark border and drop shadow for readability), and the standalone **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
 - **Smooth-Scrolling Word-Synced Lyrics:** Displays 2 past lines, the current line, and a configurable number (**N**) of upcoming lines with uniform typography (no line jumping or re-wrapping), smoothly gliding each line into place while sweeping from white (not sung yet) to blue (already sung).
 - **Countdown Cue Bar:** Automatically displays a shrinking countdown bar during long intros or instrumental pauses so the singer knows exactly when to start the next line.
 - **Vocal & Video Lead Offsets:** Shift the guide vocal early to compensate for reactive singing delay, and pull video playback ahead so burned-in MV lyrics appear early.

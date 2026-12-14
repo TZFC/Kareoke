@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../i18n';
-import { GlobalConfig, SongConfig, SongItem } from '../types';
+import { GlobalConfig, SongConfig, SongItem, StageMode } from '../types';
 import { parseKaraokeLines } from '../utils/karaokeLyrics';
 import { KaraokeLyricsView } from './KaraokeLyricsView';
 
@@ -34,7 +34,9 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const hasVideo = Boolean(selectedSong?.hasVideo && selectedSong?.videoPath);
-  const showVideo = hasVideo && songConfig.preferVideo !== false;
+  const activeMode: StageMode = hasVideo ? songConfig.stageMode || 'video' : 'lyrics';
+  const showVideo = activeMode === 'video' || activeMode === 'overlay';
+  const showLyrics = activeMode === 'lyrics' || activeMode === 'overlay';
   const upcomingLinesCount = globalConfig.karaokeUpcomingLines ?? 3;
 
   const videoUrl = useMemo(() => {
@@ -139,14 +141,20 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
           {hasVideo && (
             <div className="stage-mode-toggle">
               <button
-                className={showVideo ? 'active' : ''}
-                onClick={() => updateConfig({ preferVideo: true })}
+                className={activeMode === 'video' ? 'active' : ''}
+                onClick={() => updateConfig({ stageMode: 'video' })}
               >
                 {t(locale, 'stageVideoMode')}
               </button>
               <button
-                className={!showVideo ? 'active' : ''}
-                onClick={() => updateConfig({ preferVideo: false })}
+                className={activeMode === 'overlay' ? 'active' : ''}
+                onClick={() => updateConfig({ stageMode: 'overlay' })}
+              >
+                {t(locale, 'stageOverlayMode')}
+              </button>
+              <button
+                className={activeMode === 'lyrics' ? 'active' : ''}
+                onClick={() => updateConfig({ stageMode: 'lyrics' })}
               >
                 {t(locale, 'stageKaraokeMode')}
               </button>
@@ -155,7 +163,7 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {!showVideo && (
+          {showLyrics && (
             <label className="stage-upcoming-control">
               <span>{t(locale, 'upcomingLinesLabel')}</span>
               <select
@@ -186,32 +194,40 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
           <div className="karaoke-empty">
             <span>{t(locale, 'errorNoSong')}</span>
           </div>
-        ) : showVideo ? (
-          <video
-            ref={videoRef}
-            key={videoUrl}
-            src={videoUrl}
-            muted
-            playsInline
-            preload="auto"
-            className="karaoke-video-element"
-            onLoadedMetadata={() => {
-              if (videoRef.current) {
-                const target = Math.max(0, currentTimeRef.current + videoOffsetSecRef.current);
-                videoRef.current.currentTime = Math.min(videoRef.current.duration || target, target);
-                if (playing) videoRef.current.play().catch(() => {});
-              }
-            }}
-          />
         ) : (
-          <KaraokeLyricsView
-            locale={locale}
-            playing={playing}
-            seekVersion={seekVersion}
-            lines={karaokeLines}
-            upcomingCount={upcomingLinesCount}
-            currentTimeRef={currentTimeRef}
-          />
+          <>
+            {showVideo && (
+              <video
+                ref={videoRef}
+                key={videoUrl}
+                src={videoUrl}
+                muted
+                playsInline
+                preload="auto"
+                className="karaoke-video-element"
+                onLoadedMetadata={() => {
+                  if (videoRef.current) {
+                    const target = Math.max(0, currentTimeRef.current + videoOffsetSecRef.current);
+                    videoRef.current.currentTime = Math.min(videoRef.current.duration || target, target);
+                    if (playing) videoRef.current.play().catch(() => {});
+                  }
+                }}
+              />
+            )}
+            {showLyrics && (
+              <div className={activeMode === 'overlay' ? 'karaoke-video-overlay' : 'karaoke-lyrics-fill'}>
+                <KaraokeLyricsView
+                  locale={locale}
+                  playing={playing}
+                  seekVersion={seekVersion}
+                  lines={karaokeLines}
+                  upcomingCount={upcomingLinesCount}
+                  currentTimeRef={currentTimeRef}
+                  overlay={activeMode === 'overlay'}
+                />
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
