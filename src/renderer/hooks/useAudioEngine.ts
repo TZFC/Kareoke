@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useCallback } from 'react';
 import { SongItem, SongConfig, GlobalConfig } from '../types';
 import { useAudioContexts } from './useAudioContexts';
 import { useMicEngine } from './useMicEngine';
@@ -11,17 +11,16 @@ export const useAudioEngine = (
   selectedSong: SongItem | null,
   setStatusMessage: (msg: string) => void
 ) => {
+  // Update refs synchronously on render so callbacks never observe stale config
   const globalConfigRef = useRef(globalConfig);
   const songConfigRef = useRef(songConfig);
   const selectedSongRef = useRef(selectedSong);
-
-  useEffect(() => { globalConfigRef.current = globalConfig; }, [globalConfig]);
-  useEffect(() => { songConfigRef.current = songConfig; }, [songConfig]);
-  useEffect(() => { selectedSongRef.current = selectedSong; }, [selectedSong]);
+  globalConfigRef.current = globalConfig;
+  songConfigRef.current = songConfig;
+  selectedSongRef.current = selectedSong;
 
   const { audienceContextRef, monitorContextRef, needBuildAudioContext } = useAudioContexts(globalConfig);
-  
-  const { startMicInput, stopMicInput, updateMicParams } = useMicEngine();
+  const { startMicInput, stopMicInput, updateMicParams, micStreamRef } = useMicEngine();
 
   const {
     playing,
@@ -33,7 +32,8 @@ export const useAudioEngine = (
     pausePlayback,
     stopPlayback,
     seekTo,
-    loadBuffers
+    loadBuffers,
+    clearBuffers
   } = usePlaybackEngine(
     locale,
     globalConfigRef,
@@ -59,28 +59,83 @@ export const useAudioEngine = (
     if (nodes.stNodeMonInst) nodes.stNodeMonInst.pitchSemitones.value = songConfig.instrumentalPitch;
     if (nodes.stNodeAudVoc) nodes.stNodeAudVoc.pitchSemitones.value = songConfig.vocalPitch;
     if (nodes.stNodeMonVoc) nodes.stNodeMonVoc.pitchSemitones.value = songConfig.vocalPitch;
-    
-    if (playingRef.current) {
-      window.electronAPI.log('info', `Live audio param updated: InstVol=${songConfig.instrumentalVolume.toFixed(2)}, VocVol=${songConfig.vocalVolume.toFixed(2)}, InstPitch=${songConfig.instrumentalPitch}, VocPitch=${songConfig.vocalPitch}`);
-    }
-  }, [songConfig.instrumentalVolume, songConfig.vocalVolume, songConfig.instrumentalPitch, songConfig.vocalPitch, playbackNodesRef, playingRef]);
 
-  // Clean up on unmount
+    if (playingRef.current) {
+      window.electronAPI.log(
+        'info',
+        `Live audio param updated: InstVol=${songConfig.instrumentalVolume.toFixed(2)}, VocVol=${songConfig.vocalVolume.toFixed(2)}, InstPitch=${songConfig.instrumentalPitch}, VocPitch=${songConfig.vocalPitch}`
+      );
+    }
+  }, [
+    songConfig.instrumentalVolume,
+    songConfig.vocalVolume,
+    songConfig.instrumentalPitch,
+    songConfig.vocalPitch,
+    playbackNodesRef,
+    playingRef
+  ]);
+
+  // Restart mic input live when the user switches microphone device or enables mic routing while playing
+  const prevMicDeviceRef = useRef(globalConfig.microphoneDevice);
+  useEffect(() => {
+    const prevDevice = prevMicDeviceRef.current;
+    prevMicDeviceRef.current = globalConfig.microphoneDevice;
+    if (
+      prevDevice !== globalConfig.microphoneDevice &&
+      playingRef.current &&
+      audienceContextRef.current &&
+      monitorContextRef.current &&
+      audienceContextRef.current.state !== 'closed' &&
+      monitorContextRef.current.state !== 'closed'
+    ) {
+      startMicInput(audienceContextRef.current, monitorContextRef.current, globalConfig);
+    }
+  }, [globalConfig, playingRef, audienceContextRef, monitorContextRef, startMicInput]);
+
+  // Keep latest stopPlayback in a ref so cleanup runs ONLY on true component unmount
+  const stopPlaybackRef = useRef(stopPlayback);
+  stopPlaybackRef.current = stopPlayback;
+
   useEffect(() => {
     return () => {
-      stopPlayback();
-      if (audienceContextRef.current) {
+      stopPlaybackRef.current();
+      if (audienceContextRef.current && audienceContextRef.current.state !== 'closed') {
         audienceContextRef.current.close().catch(() => {});
       }
-      if (monitorContextRef.current) {
+      audienceContextRef.current = null;
+      if (monitorContextRef.current && monitorContextRef.current.state !== 'closed') {
         monitorContextRef.current.close().catch(() => {});
       }
+      monitorContextRef.current = null;
     };
-  }, [stopPlayback, audienceContextRef, monitorContextRef]);
+  }, [audienceContextRef, monitorContextRef]);
 
-  const handleUpdateMicParams = () => {
-    updateMicParams(globalConfigRef.current);
-  };
+  const handleUpdateMicParams = useCallback(
+    (nextConfig?: GlobalConfig) => {
+      const cfg = nextConfig ?? globalConfigRef.current;
+      const micWanted = Boolean(cfg.routeMicToAudience || cfg.routeMicToMonitor);
+      if (playingRef.current) {
+        if (
+          micWanted &&
+          !micStreamRef.current &&
+          cfg.microphoneDevice &&
+          audienceContextRef.current &&
+          monitorContextRef.current &&
+          audienceContextRef.current.state !== 'closed' &&
+          monitorContextRef.current.state !== 'closed'
+        ) {
+          startMicInput(audienceContextRef.current, monitorContextRef.current, cfg);
+          return;
+        }
+        if (!micWanted && micStreamRef.current) {
+          stopMicInput();
+          return;
+        }
+      }
+      updateMicParams(cfg);
+    },
+    [updateMicParams, startMicInput, stopMicInput, micStreamRef, playingRef, audienceContextRef, monitorContextRef]
+  );
 
   return {
     playing,
@@ -91,6 +146,7 @@ export const useAudioEngine = (
     stopPlayback,
     seekTo,
     loadBuffers,
+    clearBuffers,
     updateMicParams: handleUpdateMicParams,
     needBuildAudioContext: () => needBuildAudioContext(globalConfigRef.current)
   };

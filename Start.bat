@@ -19,6 +19,12 @@ IF NOT EXIST "node_modules" (
     call npm install
 )
 
+:: Build if dist is missing
+IF NOT EXIST "dist\main.js" (
+    echo Building application...
+    call npm run build
+)
+
 :: Launch the app
 echo Launching...
 call npm start

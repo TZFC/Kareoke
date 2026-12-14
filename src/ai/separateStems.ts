@@ -1,12 +1,6 @@
-import path from 'path';
-import { app } from 'electron';
-import fs from 'fs/promises';
-import { existsSync } from 'fs';
-
-// Helper to dynamically load ESM modules inside CommonJS Electron Main process
-const loadESM = (modulePath: string) => {
-  return import(path.join(process.cwd(), 'node_modules', modulePath).replace(/\\/g, '/'));
-};
+import * as path from 'path';
+import * as fs from 'fs/promises';
+import { importESMFromNodeModules, resolveNodeModuleFile } from './esmLoader';
 
 export async function separateStems(
   tempWavPath: string,
@@ -16,35 +10,15 @@ export async function separateStems(
   sendProgress: (percent: number, message: string) => void,
   log: any
 ): Promise<{ finalVocalPath: string; finalInstPath: string }> {
-  const { ONNXHTDemucs } = await loadESM('demucs/dist/onnx-htdemucs.js');
-  const { separateTracks } = await loadESM('demucs/dist/apply.js');
-  const { wavToSamples, samplesToWav } = await loadESM('demucs/dist/wav-utils.js');
+  const { ONNXHTDemucs } = await importESMFromNodeModules('demucs/dist/onnx-htdemucs.js');
+  const { separateTracks } = await importESMFromNodeModules('demucs/dist/apply.js');
+  const { wavToSamples, samplesToWav } = await importESMFromNodeModules('demucs/dist/wav-utils.js');
 
   sendProgress(15, 'Loading Demucs AI model...');
-  const modelPath = app.isPackaged 
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'demucs', 'htdemucs.onnx')
-    : path.join(process.cwd(), 'node_modules', 'demucs', 'htdemucs.onnx');
-  
-  const possibleModelPaths = [
-    modelPath,
-    path.join(app.getAppPath(), 'node_modules', 'demucs', 'htdemucs.onnx'),
-    path.join(__dirname, '..', 'node_modules', 'demucs', 'htdemucs.onnx')
-  ];
+  const actualModelPath = resolveNodeModuleFile('demucs/htdemucs.onnx');
 
-  let actualModelPath = '';
-  for (const p of possibleModelPaths) {
-    if (existsSync(p)) {
-      actualModelPath = p;
-      break;
-    }
-  }
-
-  if (!actualModelPath) {
-    throw new Error("Could not locate ONNX model file (htdemucs.onnx).");
-  }
-
-  const modelBuffer = await fs.readFile(actualModelPath);
-  const model = await ONNXHTDemucs.init(modelBuffer.buffer);
+  // Pass file path directly to onnxruntime-node (avoids duplicating 174MB in JS heap)
+  const model = await ONNXHTDemucs.init(actualModelPath);
 
   sendProgress(25, 'Loading audio into memory...');
   const wavBuffer = await fs.readFile(tempWavPath);
@@ -52,19 +26,20 @@ export async function separateStems(
 
   log.info(`Starting stem separation for ${targetName}...`);
   sendProgress(30, 'Running AI separation (this will take a while)...');
-  
+
   const separated = await separateTracks(model, rawAudio, (step: number, total: number) => {
-    const progress = 30 + Math.floor((step / total) * 60);
-    sendProgress(progress, `Running AI separation... (${Math.floor((step/total)*100)}%)`);
+    const ratio = total > 0 ? step / total : 0;
+    const progress = 30 + Math.floor(ratio * 58);
+    sendProgress(progress, `Running AI separation... (${Math.floor(ratio * 100)}%)`);
   });
 
-  sendProgress(92, 'Generating vocal track...');
+  sendProgress(89, 'Generating vocal track...');
   const vocalRaw = separated['vocals'];
   const vocalWav = samplesToWav(vocalRaw.channelData, vocalRaw.sampleRate);
   const finalVocalPath = path.join(vocalDir, `${targetName}.wav`);
   await fs.writeFile(finalVocalPath, vocalWav);
 
-  sendProgress(95, 'Mixing backing track...');
+  sendProgress(91, 'Mixing backing track...');
   // Sum drums, bass, and other
   const drums = separated['drums'].channelData;
   const bass = separated['bass'].channelData;

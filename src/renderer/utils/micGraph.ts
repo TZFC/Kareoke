@@ -1,0 +1,166 @@
+import * as Tone from 'tone';
+// @ts-ignore
+import PitchShift from 'soundbank-pitch-shift';
+import { GlobalConfig } from '../types';
+
+// Reuse one Tone.Context wrapper per native AudioContext so we never leak Tone tickers
+// and never close the underlying native AudioContext on mic teardown.
+const toneContextCache = new WeakMap<AudioContext, Tone.Context>();
+
+function getToneContext(nativeCtx: AudioContext): Tone.Context {
+  let toneCtx = toneContextCache.get(nativeCtx);
+  if (!toneCtx) {
+    toneCtx = new Tone.Context(nativeCtx);
+    toneContextCache.set(nativeCtx, toneCtx);
+  }
+  return toneCtx;
+}
+
+export interface MicBranchNodes {
+  ctx: AudioContext;
+  source: MediaStreamAudioSourceNode;
+  pitchShift: any;
+  gain: GainNode;
+  bassFilter: BiquadFilterNode;
+  trebleFilter: BiquadFilterNode;
+  preDelay: DelayNode;
+  reverb: Tone.Freeverb;
+  reverbGain: GainNode;
+  compressor: DynamicsCompressorNode;
+}
+
+export function createMicBranch(
+  ctx: AudioContext,
+  stream: MediaStream,
+  gConfig: GlobalConfig
+): MicBranchNodes {
+  const source = ctx.createMediaStreamSource(stream);
+
+  const pitchShift = PitchShift(ctx);
+  // soundbank-pitch-shift defaults to +12 semitones on creation; reset to 0 immediately
+  pitchShift.transpose = 0;
+  pitchShift.wet.value = gConfig.micAutoTune ? 1 : 0;
+  pitchShift.dry.value = gConfig.micAutoTune ? 0 : 1;
+
+  const gain = ctx.createGain();
+  gain.gain.value = gConfig.micVolume;
+
+  const bassFilter = ctx.createBiquadFilter();
+  bassFilter.type = 'lowshelf';
+  bassFilter.frequency.value = 150;
+  bassFilter.gain.value = gConfig.micBass;
+
+  const trebleFilter = ctx.createBiquadFilter();
+  trebleFilter.type = 'highshelf';
+  trebleFilter.frequency.value = 8000;
+  trebleFilter.gain.value = gConfig.micTreble;
+
+  const preDelay = ctx.createDelay(1.0);
+  preDelay.delayTime.value = 0.04;
+
+  const reverb = new Tone.Freeverb({
+    context: getToneContext(ctx),
+    roomSize: gConfig.micRoomSize ?? 0.8,
+    dampening: gConfig.micDampening ?? 3000,
+    wet: 1
+  });
+
+  const reverbGain = ctx.createGain();
+  reverbGain.gain.value = gConfig.micReverb;
+
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -5;
+  compressor.knee.value = 15;
+  compressor.ratio.value = 10;
+  compressor.attack.value = 0.005;
+  compressor.release.value = 0.25;
+
+  return {
+    ctx,
+    source,
+    pitchShift,
+    gain,
+    bassFilter,
+    trebleFilter,
+    preDelay,
+    reverb,
+    reverbGain,
+    compressor
+  };
+}
+
+function disconnectPitchShift(pitchShift: any) {
+  try {
+    // custom-audio-node's disconnect() passes undefined to _output.disconnect(param),
+    // which throws in Web Audio API; disconnect _output directly with 0 args instead.
+    if (pitchShift?._output && typeof pitchShift._output.disconnect === 'function') {
+      pitchShift._output.disconnect();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function disconnectMicBranch(branch: MicBranchNodes) {
+  try { branch.source.disconnect(); } catch {}
+  disconnectPitchShift(branch.pitchShift);
+  try { branch.bassFilter.disconnect(); } catch {}
+  try { branch.trebleFilter.disconnect(); } catch {}
+  try { branch.gain.disconnect(); } catch {}
+  try { branch.preDelay.disconnect(); } catch {}
+  try { branch.reverb.disconnect(); } catch {}
+  try { branch.reverbGain.disconnect(); } catch {}
+  try { branch.compressor.disconnect(); } catch {}
+}
+
+export function connectMicBranch(
+  branch: MicBranchNodes,
+  gConfig: GlobalConfig,
+  routeToDestination: boolean
+) {
+  disconnectMicBranch(branch);
+
+  let current: AudioNode = branch.source;
+  if (gConfig.micAutoTune) {
+    current.connect(branch.pitchShift);
+    current = branch.pitchShift;
+  }
+  if (gConfig.micBass !== 0) {
+    current.connect(branch.bassFilter);
+    current = branch.bassFilter;
+  }
+  if (gConfig.micTreble !== 0) {
+    current.connect(branch.trebleFilter);
+    current = branch.trebleFilter;
+  }
+  current.connect(branch.gain);
+
+  if (routeToDestination) {
+    branch.gain.connect(branch.compressor);
+    if (gConfig.micReverb > 0) {
+      branch.gain.connect(branch.preDelay);
+      // Use Tone.connect so native DelayNode connects cleanly into Tone.Freeverb's internal input
+      Tone.connect(branch.preDelay, branch.reverb);
+      Tone.connect(branch.reverb, branch.reverbGain);
+      branch.reverbGain.connect(branch.compressor);
+    }
+    branch.compressor.connect(branch.ctx.destination);
+  }
+}
+
+export function updateMicBranchParams(branch: MicBranchNodes, gConfig: GlobalConfig) {
+  const now = branch.ctx.currentTime;
+  branch.gain.gain.setTargetAtTime(gConfig.micVolume, now, 0.01);
+  branch.bassFilter.gain.setTargetAtTime(gConfig.micBass, now, 0.01);
+  branch.trebleFilter.gain.setTargetAtTime(gConfig.micTreble, now, 0.01);
+  branch.reverbGain.gain.setTargetAtTime(gConfig.micReverb, now, 0.01);
+  branch.reverb.roomSize.value = gConfig.micRoomSize ?? 0.8;
+  branch.reverb.dampening = gConfig.micDampening ?? 3000;
+  branch.pitchShift.wet.value = gConfig.micAutoTune ? 1 : 0;
+  branch.pitchShift.dry.value = gConfig.micAutoTune ? 0 : 1;
+}
+
+export function disposeMicBranch(branch: MicBranchNodes) {
+  disconnectMicBranch(branch);
+  try { branch.reverb.dispose(); } catch {}
+}

@@ -3,7 +3,7 @@ export type Locale = 'en-US' | 'zh-CN';
 const translations = {
   'en-US': {
     appTitle: 'PeachyKareoke',
-    dropHint: 'Drop WAV or MP3 here to start separation',
+    dropHint: 'Drop audio (WAV, MP3) or video (MP4, WebM, MOV, MKV) here',
     processing: 'Processing',
     searchPlaceholder: 'Search song title',
     playback: 'Playback',
@@ -80,11 +80,26 @@ const translations = {
     instrumentalStem: 'Instrumental Track',
     vocalStem: 'Vocal Track',
     microphone: 'Microphone Input',
-    disconnectedDevice: 'Disconnected Device'
+    disconnectedDevice: 'Disconnected Device',
+    generateLrc: 'Generate LRC (AI)',
+    generatingLrc: 'Generating LRC...',
+    whisperModel: 'Model',
+    lrcLanguage: 'Lang',
+    langAuto: 'Auto',
+    lrcGenerated: 'LRC lyrics generated from vocal stem.',
+    lrcEmpty: 'No singing vocals detected for LRC.',
+    stageTitle: 'Stage',
+    stageVideoMode: 'Original Video',
+    stageKaraokeMode: 'Karaoke Lyrics',
+    upcomingLinesLabel: 'Upcoming',
+    fullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit Fullscreen',
+    karaokeGetReady: 'Get Ready',
+    karaokeNoLyrics: 'No timed LRC lyrics yet. Generate or paste LRC in the right panel.'
   },
   'zh-CN': {
     appTitle: '桃子卡拉OK',
-    dropHint: '将 WAV 或 MP3 文件拖到此处开始分离',
+    dropHint: '将音频 (WAV, MP3) 或视频 (MP4, WebM, MOV, MKV) 拖到此处开始分离',
     processing: '处理中',
     searchPlaceholder: '搜索歌曲标题',
     playback: '播放控制',
@@ -161,7 +176,22 @@ const translations = {
     instrumentalStem: '伴奏音轨',
     vocalStem: '原唱人声音轨',
     microphone: '麦克风输入',
-    disconnectedDevice: '未连接设备'
+    disconnectedDevice: '未连接设备',
+    generateLrc: 'AI 生成歌词',
+    generatingLrc: '正在生成歌词...',
+    whisperModel: '模型',
+    lrcLanguage: '语言',
+    langAuto: '自动',
+    lrcGenerated: '已从人声音轨生成 LRC 歌词。',
+    lrcEmpty: '未从人声音轨检测到有效歌词。',
+    stageTitle: '演唱舞台',
+    stageVideoMode: '原画视频',
+    stageKaraokeMode: '卡拉OK歌词',
+    upcomingLinesLabel: '预告行数',
+    fullscreen: '全屏',
+    exitFullscreen: '退出全屏',
+    karaokeGetReady: '准备开唱',
+    karaokeNoLyrics: '暂无时间轴歌词，请在右侧面板 AI 生成或粘贴 LRC 歌词。'
   }
 };
 

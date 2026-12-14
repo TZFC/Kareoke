@@ -1,11 +1,11 @@
 {
   "name": "peachy-kareoke",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "repository": "https://github.com/TZFC/Kareoke",
   "main": "dist/main.js",
   "scripts": {
-    "dev": "cross-env npm_config_loglevel=error concurrently \"tsc -p tsconfig.main.json --watch\" \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "dev": "cross-env npm_config_loglevel=error VITE_DEV_SERVER_URL=http://localhost:5173 concurrently \"tsc -p tsconfig.main.json --watch\" \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "build": "cross-env npm_config_loglevel=error tsc -p tsconfig.main.json && vite build --logLevel error",
     "start": "electron .",
     "dist": "npm run build && electron-builder"
@@ -72,7 +72,9 @@
     },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**/*",
-      "node_modules/demucs/**/*"
+      "node_modules/demucs/**/*",
+      "node_modules/onnxruntime-node/**/*",
+      "node_modules/@spotify/basic-pitch/model/**/*"
     ]
   }
 }

@@ -14,6 +14,7 @@ export type SongConfig = {
   routeBackingToMonitor: boolean;
   routeVocalToAudience: boolean;
   routeVocalToMonitor: boolean;
+  preferVideo?: boolean;
 };
 
 export type SongItem = {
@@ -22,6 +23,8 @@ export type SongItem = {
   sourcePath: string;
   vocalPath: string;
   instrumentalPath: string;
+  hasVideo?: boolean;
+  videoPath?: string | null;
   config: SongConfig | null;
 };
 
@@ -40,6 +43,9 @@ export type GlobalConfig = {
   micAutoTune: boolean;
   routeMicToAudience: boolean;
   routeMicToMonitor: boolean;
+  whisperModel?: string;
+  lrcLanguage?: string;
+  karaokeUpcomingLines?: number;
   language: Locale;
 };
 

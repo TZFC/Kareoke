@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { t, Locale } from './i18n';
-import { SongConfig, SongItem, DeviceItem, GlobalConfig } from './types';
+import { SongConfig, SongItem, GlobalConfig } from './types';
 import { parseLrc } from './utils/helpers';
+import { useAudioDevices } from './hooks/useAudioDevices';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useSongLibrary } from './hooks/useSongLibrary';
 import { useConfigSync } from './hooks/useConfigSync';
@@ -13,6 +14,7 @@ import { PlaybackControls } from './components/PlaybackControls';
 import { MixerPanel } from './components/MixerPanel';
 import { MicMixerPanel } from './components/MicMixerPanel';
 import { LyricsNotesPanel } from './components/LyricsNotesPanel';
+import { KaraokeStage } from './components/KaraokeStage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Global error/rejection catchers
@@ -43,7 +45,8 @@ const defaultSongConfig: SongConfig = {
   routeBackingToAudience: true,
   routeBackingToMonitor: true,
   routeVocalToAudience: false,
-  routeVocalToMonitor: true
+  routeVocalToMonitor: true,
+  preferVideo: true
 };
 
 function App() {
@@ -51,9 +54,46 @@ function App() {
   const [selectedSong, setSelectedSong] = useState<SongItem | null>(null);
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState(t('en-US', 'statusReady'));
-  const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const { devices, initializeDevices } = useAudioDevices();
   const [activeTab, setActiveTab] = useState<'lyrics' | 'notes'>('lyrics');
   const [editingLrc, setEditingLrc] = useState(false);
+
+  // Refs bridging hooks cleanly without declaration-order or stale-closure bugs
+  const setSongConfigRef = useRef<(config: SongConfig) => void>(() => {});
+  const clearBuffersRef = useRef<() => void>(() => {});
+  const updateMicParamsRef = useRef<(config?: GlobalConfig) => void>(() => {});
+  const playingRef = useRef(false);
+  const seekToRef = useRef<(time: number) => void>(() => {});
+  const currentTimeBridgeRef = useRef<React.MutableRefObject<number>>({ current: 0 });
+
+  const handleSetSongConfig = useCallback((config: SongConfig) => {
+    setSongConfigRef.current(config);
+  }, []);
+
+  const handleSelectedSongDeleted = useCallback(() => {
+    clearBuffersRef.current();
+  }, []);
+
+  const handleGlobalConfigSaved = useCallback((nextGlobal: GlobalConfig) => {
+    updateMicParamsRef.current(nextGlobal);
+  }, []);
+
+  const handleSongConfigChanged = useCallback((changes: Partial<SongConfig>) => {
+    const needsGraphRebuild =
+      changes.offsetMs !== undefined ||
+      changes.routeBackingToAudience !== undefined ||
+      changes.routeBackingToMonitor !== undefined ||
+      changes.routeVocalToAudience !== undefined ||
+      changes.routeVocalToMonitor !== undefined;
+
+    if (playingRef.current && needsGraphRebuild) {
+      window.electronAPI.log('info', 'Live playback routing/offset changed. Rebuilding audio graph.');
+      // Defer to next microtask after React commits updated songConfigRef
+      queueMicrotask(() => {
+        seekToRef.current(currentTimeBridgeRef.current.current);
+      });
+    }
+  }, []);
 
   // Hook 1: Song Library Management
   const {
@@ -68,10 +108,12 @@ function App() {
   } = useSongLibrary(
     locale,
     setStatusMessage,
+    setProgress,
     defaultSongConfig,
     selectedSong,
     setSelectedSong,
-    (config) => setSongConfig(config)
+    handleSetSongConfig,
+    handleSelectedSongDeleted
   );
 
   // Hook 2: Config Syncing
@@ -88,14 +130,10 @@ function App() {
     selectedSong,
     setSelectedSong,
     setSongs,
-    () => { updateMicParams(); },
-    (changes) => {
-      if (playing && changes.offsetMs !== undefined) {
-        window.electronAPI.log('info', `Live playback parameter changed. Triggering audio graph rebuild via seekTo().`);
-        seekTo(currentTimeRef.current);
-      }
-    }
+    handleGlobalConfigSaved,
+    handleSongConfigChanged
   );
+  setSongConfigRef.current = setSongConfig;
 
   // Hook 3: Audio Engine
   const {
@@ -104,11 +142,17 @@ function App() {
     duration,
     startPlayback,
     pausePlayback,
-    stopPlayback,
     seekTo,
     loadBuffers,
+    clearBuffers,
     updateMicParams
   } = useAudioEngine(locale, globalConfig, songConfig, selectedSong, setStatusMessage);
+
+  clearBuffersRef.current = clearBuffers;
+  updateMicParamsRef.current = updateMicParams;
+  playingRef.current = playing;
+  seekToRef.current = seekTo;
+  currentTimeBridgeRef.current = currentTimeRef;
 
   const parsedLyrics = useMemo(() => {
     return parseLrc(songConfig.lrcText || '');
@@ -117,24 +161,13 @@ function App() {
   const searchResults = useMemo(() => {
     if (!searchTerm.trim()) return songs.slice(0, 5);
     const lower = searchTerm.toLowerCase();
-    return songs.filter((song) => {
-      const display = (song.config?.displayName || song.name).toLowerCase();
-      return display.includes(lower) || song.name.toLowerCase().includes(lower);
-    }).slice(0, 5);
+    return songs
+      .filter((song) => {
+        const display = (song.config?.displayName || song.name).toLowerCase();
+        return display.includes(lower) || song.name.toLowerCase().includes(lower);
+      })
+      .slice(0, 5);
   }, [searchTerm, songs]);
-
-  const initializeDevices = async () => {
-    try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      // permission denied or not available
-    }
-    const all = await navigator.mediaDevices.enumerateDevices();
-    const formatted = all
-      .filter((device) => device.kind === 'audioinput' || device.kind === 'audiooutput')
-      .map((device) => ({ deviceId: device.deviceId, label: device.label || device.kind, kind: device.kind as 'audioinput' | 'audiooutput' }));
-    setDevices(formatted);
-  };
 
   useEffect(() => {
     const init = async () => {
@@ -143,15 +176,24 @@ function App() {
       await refreshSongList();
     };
     init();
-    window.electronAPI.onProgress((_, data) => setProgress(data.percent));
-    window.electronAPI.onStatus((_, data) => setStatusMessage(data.message));
-  }, []);
+
+    const unsubProgress = window.electronAPI.onProgress((_, data) => setProgress(data.percent));
+    const unsubStatus = window.electronAPI.onStatus((_, data) => setStatusMessage(data.message));
+
+    return () => {
+      unsubProgress?.();
+      unsubStatus?.();
+    };
+  }, [initializeDevices, loadGlobalConfig, refreshSongList]);
+
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   useEffect(() => {
     if (selectedSong) {
-      loadBuffers(selectedSong).catch(() => setStatusMessage(t(locale, 'unableToLoadAudioBuffers')));
+      loadBuffers(selectedSong).catch(() => setStatusMessage(t(localeRef.current, 'unableToLoadAudioBuffers')));
     }
-  }, [selectedSong?.name]);
+  }, [selectedSong?.name, loadBuffers]);
 
   useEffect(() => {
     setStatusMessage(t(locale, 'statusReady'));
@@ -170,11 +212,14 @@ function App() {
         </div>
         <div className="language-switcher">
           <label>{t(locale, 'language')}</label>
-          <select value={locale} onChange={(e) => {
-            const language = e.target.value as Locale;
-            setLocale(language);
-            saveGlobal({ ...globalConfig, language });
-          }}>
+          <select
+            value={locale}
+            onChange={(e) => {
+              const language = e.target.value as Locale;
+              setLocale(language);
+              saveGlobal({ ...globalConfig, language });
+            }}
+          >
             <option value="en-US">{t(locale, 'english')}</option>
             <option value="zh-CN">{t(locale, 'chinese')}</option>
           </select>
@@ -196,7 +241,7 @@ function App() {
             handleRenameSong={handleRenameSong}
             handleDeleteSong={handleDeleteSong}
           />
-          
+
           <PlaybackControls
             locale={locale}
             playing={playing}
@@ -210,7 +255,19 @@ function App() {
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+          <KaraokeStage
+            locale={locale}
+            playing={playing}
+            selectedSong={selectedSong}
+            globalConfig={globalConfig}
+            songConfig={songConfig}
+            saveGlobal={saveGlobal}
+            updateConfig={updateConfig}
+            currentTimeRef={currentTimeRef}
+            duration={duration}
+          />
+
           <DeviceSelector
             locale={locale}
             globalConfig={globalConfig}
@@ -221,25 +278,23 @@ function App() {
           />
 
           <div className="panel">
-            <MixerPanel
-              locale={locale}
-              songConfig={songConfig}
-              updateConfig={updateConfig}
-            />
+            <MixerPanel locale={locale} songConfig={songConfig} updateConfig={updateConfig} />
           </div>
         </div>
 
         <div className="panel note-panel" style={{ flexGrow: 1, minHeight: 0 }}>
-          <MicMixerPanel
-            locale={locale}
-            globalConfig={globalConfig}
-            saveGlobal={saveGlobal}
-          />
-          
+          <MicMixerPanel locale={locale} globalConfig={globalConfig} saveGlobal={saveGlobal} />
+
           <LyricsNotesPanel
             locale={locale}
+            playing={playing}
+            selectedSong={selectedSong}
+            globalConfig={globalConfig}
+            saveGlobal={saveGlobal}
             songConfig={songConfig}
             updateConfig={updateConfig}
+            setStatusMessage={setStatusMessage}
+            setProgress={setProgress}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             editingLrc={editingLrc}
@@ -248,10 +303,12 @@ function App() {
             currentTimeRef={currentTimeRef}
             duration={duration}
           />
-          
+
           <div className="footer">
             <span>{t(locale, 'feedback')}</span>
-            <span>{selectedSong ? (selectedSong.config?.displayName || selectedSong.name) : t(locale, 'noSongs')}</span>
+            <span>
+              {selectedSong ? selectedSong.config?.displayName || selectedSong.name : t(locale, 'noSongs')}
+            </span>
           </div>
         </div>
       </div>
@@ -260,5 +317,9 @@ function App() {
 }
 
 export default function WrappedApp() {
-  return <ErrorBoundary><App /></ErrorBoundary>;
+  return (
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  );
 }

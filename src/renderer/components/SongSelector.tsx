@@ -38,7 +38,7 @@ export const SongSelector: React.FC<SongSelectorProps> = ({
         <div>
           <strong>{t(locale, 'dropHint')}</strong>
           <div className="status-badge">
-            {progress > 0 ? `${t(locale, 'processing')} ${progress}%` : statusMessage}
+            {progress > 0 && progress < 100 ? `${t(locale, 'processing')} ${progress}%` : statusMessage}
           </div>
         </div>
       </div>
@@ -62,7 +62,23 @@ export const SongSelector: React.FC<SongSelectorProps> = ({
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span>{song.config?.displayName || song.name}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {song.config?.displayName || song.name}
+                    {song.hasVideo && (
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          padding: '1px 5px',
+                          borderRadius: 6,
+                          background: 'rgba(56, 189, 248, 0.2)',
+                          color: '#38bdf8',
+                          fontWeight: 600
+                        }}
+                      >
+                        VIDEO
+                      </span>
+                    )}
+                  </span>
                   <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>
                     {song.config ? t(locale, 'statusReady') : t(locale, 'processing')}
                   </span>

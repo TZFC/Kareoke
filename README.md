@@ -6,12 +6,18 @@ Welcome to **Peachy Karaoke**, the ultimate completely offline, AI-powered karao
 
 ## Features
 
-### 🎙️ AI Audio Separation
+### 🎙️ AI Audio & Video Separation
 Peachy Karaoke features the state-of-the-art **Demucs** AI model built right in.
-When you drop an MP3 or WAV file into the app, it automatically separates the instrumental backing track from the vocals, giving you the perfect karaoke track every time.
+Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, `.m4v`, `.flv`, `.wmv`) file into the app to automatically extract and separate the instrumental backing track from the vocals.
 
-### 📜 AI Lyrics Generation
-No lyrics? No problem. Peachy automatically generates perfectly timed `.lrc` lyrics from the extracted vocal stem using **Whisper**, OpenAI's powerful Automatic Speech Recognition AI, optimized to run natively in your app.
+### 🎬 Video Playback & Karaoke Lyrics Stage
+- **Original Video / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (muted, synced to the separated audio stems) and the **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
+- **Word-Synced Karaoke Fill:** Displays the current line plus a configurable number (**N**) of upcoming lines, sweeping smoothly from white (not sung yet) to blue (already sung) in sync with playback.
+- **Countdown Cue Bar:** Automatically displays a shrinking countdown bar during long intros or instrumental pauses so the singer knows exactly when to start the next line.
+- **Fullscreen Stage:** Expand the video or karaoke lyrics view to fullscreen for a true KTV experience.
+
+### 📜 AI & Traditional Lyrics Generation (.lrc)
+No lyrics? No problem. When importing a song, Peachy first checks for an existing sidecar `.lrc` file or embedded synchronized lyrics tag. If none is found, it runs adaptive Voice Activity Detection (VAD) on the isolated **vocal stem** to skip silent instrumental sections and transcribes each vocal phrase with a lightweight quantized **Whisper** model (`Tiny`, `Base`, or `Small`)—filtering hallucinations and aligning timestamps automatically. You can also choose the Whisper model/language or regenerate LRC anytime directly from the Lyrics panel.
 
 ### 🎵 AI Musical Notation (Jianpu)
 Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic Pitch** to track the pitch of the vocal stem and automatically converts it into **Numbered Musical Notation (Jianpu)**.
@@ -22,8 +28,7 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 - **Real-Time Pitch Correction:** Auto-tune snaps your vocal pitch to key with zero latency.
 - **Audio Limiter:** Built-in Dynamics Compressor protects against digital clipping and distortion when singing loudly.
 - **Pitch & Volume Control:** Independently pitch-shift and volume-control the instrumental and vocal tracks to match your vocal range.
-- **Audio Limiter:** Built-in Dynamics Compressor protects against digital clipping and distortion when singing loudly.
-- **Pitch & Volume Control:** Independently pitch-shift and volume-control the instrumental and vocal tracks to match your vocal range.
+- **Hot-Plug Device Detection:** Automatically refreshes available microphones, speakers, and headphones when audio hardware is connected or disconnected.
 
 ### 🎨 Dynamic Theme
 - **System Integrated:** Automatically switches between Dark and Light mode based on your Windows OS preference.
@@ -34,7 +39,7 @@ Once you dial in the perfect pitch shift, reverb setting, or lyric offset for a 
 ## Getting Started
 
 1. **Launch the App:** Open Peachy Karaoke.
-2. **Add Music:** Drag and drop any `.mp3` or `.wav` file directly into the application window.
+2. **Add Music or Video:** Drag and drop any supported audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, etc.) file directly into the application window.
 3. **Wait for AI:** The app will display a progress bar while it separates stems, transcribes lyrics, and calculates pitch notation.
 4. **Sing!:** Select your Microphone from the dropdown menu, adjust your reverb, and enjoy!
 

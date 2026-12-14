@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { GlobalConfig, SongConfig, SongItem } from '../types';
 
 export const useConfigSync = (
@@ -8,9 +8,8 @@ export const useConfigSync = (
   setSelectedSong: React.Dispatch<React.SetStateAction<SongItem | null>>,
   setSongs: React.Dispatch<React.SetStateAction<SongItem[]>>,
   onGlobalConfigSaved: (config: GlobalConfig) => void,
-  onSongConfigChanged: (changes: Partial<SongConfig>) => void
+  onSongConfigChanged: (changes: Partial<SongConfig>, nextConfig: SongConfig) => void
 ) => {
-  const isLoadedRef = useRef(false);
   const [globalConfig, setGlobalConfig] = useState<GlobalConfig>({
     inputDevices: [],
     outputDevices: [],
@@ -26,68 +25,100 @@ export const useConfigSync = (
     micAutoTune: false,
     routeMicToAudience: true,
     routeMicToMonitor: false,
+    whisperModel: 'Xenova/whisper-base',
+    lrcLanguage: 'auto',
+    karaokeUpcomingLines: 3,
     language: 'en-US'
   });
   const [songConfig, setSongConfig] = useState<SongConfig>(defaultSongConfig);
-  const savePendingRef = useRef<NodeJS.Timeout | null>(null);
 
-  const saveGlobal = async (config: GlobalConfig) => {
-    setGlobalConfig(config);
-    await window.electronAPI.saveGlobalConfig(config);
-  };
+  const songConfigRef = useRef<SongConfig>(songConfig);
+  songConfigRef.current = songConfig;
+  const selectedSongRef = useRef<SongItem | null>(selectedSong);
+  selectedSongRef.current = selectedSong;
 
-  const saveSongConfig = async (config: SongConfig, songName: string) => {
-    await window.electronAPI.saveSongConfig(songName, config);
-  };
+  const songSavePendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const globalSavePendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadGlobalConfig = async () => {
+  useEffect(() => {
+    return () => {
+      if (songSavePendingRef.current) clearTimeout(songSavePendingRef.current);
+      if (globalSavePendingRef.current) clearTimeout(globalSavePendingRef.current);
+    };
+  }, []);
+
+  // Single save path for global config: update state, notify live engine immediately, debounce disk write
+  const saveGlobal = useCallback(
+    (config: GlobalConfig) => {
+      setGlobalConfig(config);
+      onGlobalConfigSaved(config);
+      if (globalSavePendingRef.current) clearTimeout(globalSavePendingRef.current);
+      globalSavePendingRef.current = setTimeout(() => {
+        window.electronAPI.saveGlobalConfig(config).catch((err) => {
+          window.electronAPI.log('error', `Failed to save global config: ${err?.message || err}`);
+        });
+      }, 150);
+    },
+    [onGlobalConfigSaved]
+  );
+
+  const loadGlobalConfig = useCallback(async () => {
     const config = await window.electronAPI.loadGlobalConfig();
     setGlobalConfig(config);
     setLocale(config.language || 'en-US');
-    isLoadedRef.current = true;
-  };
+  }, [setLocale]);
 
-  const restoreConfig = (song: SongItem | null) => {
-    if (!song) return;
-    const incoming = song.config || {};
-    const safeConfig: SongConfig = {
-      ...defaultSongConfig,
-      ...incoming
-    };
-    setSongConfig(safeConfig);
-  };
+  const restoreConfig = useCallback(
+    (song: SongItem | null) => {
+      if (!song) return;
+      const incoming = song.config || {};
+      const safeConfig: SongConfig = {
+        ...defaultSongConfig,
+        ...incoming
+      };
+      songConfigRef.current = safeConfig;
+      setSongConfig(safeConfig);
+    },
+    [defaultSongConfig]
+  );
 
-  const updateConfig = (changes: Partial<SongConfig>) => {
-    window.electronAPI.log('info', `User input: Updated config keys: ${Object.keys(changes).map(k => `${k}=${(changes as any)[k]}`).join(', ')}`);
-    const next = { ...songConfig, ...changes };
-    setSongConfig(next);
+  // Restore song config in memory when switching songs (do not write back to disk unnecessarily)
+  useEffect(() => {
     if (selectedSong) {
-      if (savePendingRef.current) clearTimeout(savePendingRef.current);
-      savePendingRef.current = setTimeout(() => saveSongConfig(next, selectedSong.name), 250);
+      restoreConfig(selectedSong);
     }
-    onSongConfigChanged(changes);
-  };
+  }, [selectedSong?.name, restoreConfig]);
 
-  useEffect(() => {
-    if (selectedSong) restoreConfig(selectedSong);
-  }, [selectedSong?.name]);
+  const updateConfig = useCallback(
+    (changes: Partial<SongConfig>) => {
+      window.electronAPI.log(
+        'info',
+        `User input: Updated config keys: ${Object.keys(changes)
+          .map((k) => `${k}=${(changes as any)[k]}`)
+          .join(', ')}`
+      );
+      const next: SongConfig = { ...songConfigRef.current, ...changes };
+      songConfigRef.current = next;
+      setSongConfig(next);
 
-  useEffect(() => {
-    if (!selectedSong) return;
-    saveSongConfig(songConfig, selectedSong.name);
-    if (selectedSong.config !== songConfig) {
-      const updated = { ...selectedSong, config: songConfig };
-      setSelectedSong(updated);
-      setSongs((prev) => prev.map((song) => (song.name === updated.name ? updated : song)));
-    }
-  }, [songConfig]);
+      const currentSong = selectedSongRef.current;
+      if (currentSong) {
+        const updatedSong: SongItem = { ...currentSong, config: next };
+        setSelectedSong(updatedSong);
+        setSongs((prev) => prev.map((song) => (song.name === updatedSong.name ? updatedSong : song)));
 
-  useEffect(() => {
-    if (isLoadedRef.current) {
-      onGlobalConfigSaved(globalConfig);
-      saveGlobal(globalConfig);
-    }
-  }, [globalConfig]);
+        if (songSavePendingRef.current) clearTimeout(songSavePendingRef.current);
+        songSavePendingRef.current = setTimeout(() => {
+          window.electronAPI.saveSongConfig(currentSong.name, next).catch((err) => {
+            window.electronAPI.log('error', `Failed to save song config: ${err?.message || err}`);
+          });
+        }, 250);
+      }
+
+      onSongConfigChanged(changes, next);
+    },
+    [onSongConfigChanged, setSelectedSong, setSongs]
+  );
 
   return {
     globalConfig,
