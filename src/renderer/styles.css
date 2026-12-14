@@ -160,7 +160,7 @@ select:focus {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 270px 1fr 330px;
+  grid-template-columns: 260px 1fr 350px;
   gap: 12px;
   padding: 12px;
   overflow: hidden;
@@ -615,49 +615,6 @@ select:focus {
   min-height: 0;
 }
 
-.right-tab-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-right: 2px;
-}
-
-/* Dedicated Reverb Card & Reusable Profiles */
-.reverb-section-card {
-  background: var(--panel-strong);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.reverb-section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-}
-
-.reverb-bypass-pill {
-  font-size: 0.68rem;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.16);
-  color: #34d399;
-}
-
-.reverb-profile-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .studio-textarea {
   flex: 1;
   min-height: 0;
@@ -808,39 +765,162 @@ select:focus {
   height: 6px;
 }
 
-/* Permanent Compact Audio Devices Strip */
-.devices-bar-panel {
+/* Permanent Audio Devices + Mic EQ + Mic Reverb Panel */
+.devices-mic-panel {
   flex-shrink: 0;
-  padding: 9px 14px 10px;
-  gap: 6px;
-}
-
-.devices-inline-grid {
+  padding: 10px 14px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+  align-items: start;
 }
 
-.device-inline-field {
+.devices-mic-left {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
-.device-inline-field span {
-  font-size: 0.74rem;
+.devices-compact-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.devices-compact-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.device-compact-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.device-compact-row span {
+  font-size: 0.72rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.device-inline-field select {
+.device-compact-row select {
   width: 100%;
   min-width: 0;
-  padding: 5px 8px;
-  font-size: 0.8rem;
+  padding: 4px 7px;
+  font-size: 0.76rem;
+}
+
+.mic-eq-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid var(--border);
+  padding-top: 7px;
+}
+
+.mic-eq-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reverb-permanent-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+  min-width: 0;
+}
+
+.reverb-profiles-inline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.reverb-profile-select {
+  flex: 1.1;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 0.75rem;
+}
+
+.reverb-profile-input {
+  flex: 0.9;
+  min-width: 0;
+  padding: 4px 7px;
+  font-size: 0.75rem;
+}
+
+.reverb-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reverb-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.reverb-bypass-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+/* Merged Lyrics + Jianpu Score View */
+.merged-score-sheet {
+  gap: 10px;
+}
+
+.merged-phrase-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border-left: 2.5px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.merged-phrase-block.is-active {
+  background: rgba(124, 58, 237, 0.16);
+  border-left-color: #38bdf8;
+}
+
+.merged-phrase-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.merged-lyric-line {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.merged-phrase-block.is-active .merged-lyric-line {
+  color: #38bdf8;
 }
 
 /* Karaoke & Video Stage */
@@ -1248,10 +1328,11 @@ select:focus {
     overflow: visible;
   }
   .mix-routing-strip,
-  .devices-inline-grid {
+  .devices-mic-panel {
     grid-template-columns: 1fr;
   }
-  .routing-matrix-wrap {
+  .routing-matrix-wrap,
+  .reverb-permanent-section {
     border-left: none;
     border-top: 1px solid var(--border);
     padding-left: 0;

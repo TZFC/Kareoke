@@ -29,10 +29,10 @@ export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
   );
 
   return (
-    <div className="panel devices-bar-panel">
+    <div className="devices-compact-section">
       <div className="compact-section-title">{t(locale, 'audioDevices')}</div>
-      <div className="devices-inline-grid">
-        <label className="device-inline-field">
+      <div className="devices-compact-rows">
+        <label className="device-compact-row">
           <span>{t(locale, 'microphoneDevice')}</span>
           <select
             value={globalConfig.microphoneDevice}
@@ -64,7 +64,7 @@ export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
           </select>
         </label>
 
-        <label className="device-inline-field">
+        <label className="device-compact-row">
           <span>{t(locale, 'audienceDevice')}</span>
           <select
             value={globalConfig.audienceDevice}
@@ -96,7 +96,7 @@ export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
           </select>
         </label>
 
-        <label className="device-inline-field">
+        <label className="device-compact-row">
           <span>{t(locale, 'monitorDevice')}</span>
           <select
             value={globalConfig.monitorDevice}

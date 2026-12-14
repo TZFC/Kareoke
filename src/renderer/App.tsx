@@ -7,6 +7,7 @@ import { useSongLibrary } from './hooks/useSongLibrary';
 import { useConfigSync } from './hooks/useConfigSync';
 
 import { DeviceSelector } from './components/DeviceSelector';
+import { MicEqControls, MicReverbPanel } from './components/MicMixerPanel';
 import { RoutingMatrix } from './components/RoutingMatrix';
 import { SongSelector } from './components/SongSelector';
 import { PlaybackControls } from './components/PlaybackControls';
@@ -56,7 +57,7 @@ function App() {
   const [processingJob, setProcessingJob] = useState<ProcessingJobState | null>(null);
   const [statusMessage, setStatusMessage] = useState(t('en-US', 'statusReady'));
   const { devices, initializeDevices } = useAudioDevices();
-  const [activeTab, setActiveTab] = useState<RightPanelTab>('lyrics');
+  const [activeTab, setActiveTab] = useState<RightPanelTab>('merged');
   const jobClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Refs bridging hooks cleanly without declaration-order or stale-closure bugs
@@ -301,12 +302,26 @@ function App() {
             updateConfig={updateConfig}
           />
 
-          <DeviceSelector
-            locale={locale}
-            globalConfig={globalConfig}
-            devices={devices}
-            saveGlobal={saveGlobal}
-          />
+          <div className="panel devices-mic-panel">
+            <div className="devices-mic-left">
+              <DeviceSelector
+                locale={locale}
+                globalConfig={globalConfig}
+                devices={devices}
+                saveGlobal={saveGlobal}
+              />
+              <MicEqControls
+                locale={locale}
+                globalConfig={globalConfig}
+                saveGlobal={saveGlobal}
+              />
+            </div>
+            <MicReverbPanel
+              locale={locale}
+              globalConfig={globalConfig}
+              saveGlobal={saveGlobal}
+            />
+          </div>
 
           <div className="panel mix-routing-strip">
             <MixerPanel locale={locale} songConfig={songConfig} updateConfig={updateConfig} />

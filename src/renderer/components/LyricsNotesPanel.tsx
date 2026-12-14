@@ -1,10 +1,10 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { GlobalConfig, SongConfig, SongItem } from '../types';
-import { MicMixerPanel } from './MicMixerPanel';
 import { JianpuView } from './JianpuView';
+import { MergedScoreView } from './MergedScoreView';
 
-export type RightPanelTab = 'lyrics' | 'mic' | 'notes';
+export type RightPanelTab = 'merged' | 'lyrics' | 'notes';
 
 interface LyricsNotesPanelProps {
   locale: string;
@@ -48,14 +48,12 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
   const lastScrolledTimeRef = useRef<number>(-1);
   const [enqueuingLrc, setEnqueuingLrc] = useState(false);
   const [enqueuingScore, setEnqueuingScore] = useState(false);
-  // Edit lock defaults to locked so users don't accidentally overwrite lyrics/score while singing
   const [lyricsLocked, setLyricsLocked] = useState(true);
   const [notesLocked, setNotesLocked] = useState(true);
 
   const lrcBusy = enqueuingLrc || isGeneratingLrc;
   const scoreBusy = enqueuingScore || isGeneratingScore;
 
-  // Lock lyrics & score editors by default when switching to a song that already has content
   useEffect(() => {
     setLyricsLocked(Boolean(selectedSong?.config?.lrcText?.trim()));
     setNotesLocked(Boolean(selectedSong?.config?.notes?.trim()));
@@ -90,7 +88,9 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
     }
   };
 
+  // Proportional auto-scroll for raw Lyrics and Jianpu-only tabs (MergedScoreView handles exact timed scroll itself)
   useEffect(() => {
+    if (activeTab === 'merged') return;
     lastScrolledTimeRef.current = -1;
 
     const applyScroll = () => {
@@ -132,16 +132,16 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
     <>
       <div className="right-tabs-bar">
         <button
+          className={`right-tab-btn ${activeTab === 'merged' ? 'active' : ''}`}
+          onClick={() => setActiveTab('merged')}
+        >
+          {t(locale, 'mergedTab')}
+        </button>
+        <button
           className={`right-tab-btn ${activeTab === 'lyrics' ? 'active' : ''}`}
           onClick={() => setActiveTab('lyrics')}
         >
           {t(locale, 'lyricsTab')}
-        </button>
-        <button
-          className={`right-tab-btn ${activeTab === 'mic' ? 'active' : ''}`}
-          onClick={() => setActiveTab('mic')}
-        >
-          {t(locale, 'micTab')}
         </button>
         <button
           className={`right-tab-btn ${activeTab === 'notes' ? 'active' : ''}`}
@@ -151,9 +151,44 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
         </button>
       </div>
 
-      {activeTab === 'mic' ? (
-        <div className="right-tab-scroll">
-          <MicMixerPanel locale={locale} globalConfig={globalConfig} saveGlobal={saveGlobal} />
+      {activeTab === 'merged' ? (
+        <div className="right-tab-fill">
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              onClick={handleGenerateLrc}
+              disabled={!selectedSong || lrcBusy}
+              style={{ fontSize: '0.76rem', padding: '4px 8px', opacity: !selectedSong || lrcBusy ? 0.5 : 1 }}
+            >
+              {lrcBusy ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
+            </button>
+            <button
+              onClick={handleGenerateScore}
+              disabled={!selectedSong || scoreBusy}
+              style={{ fontSize: '0.76rem', padding: '4px 8px', opacity: !selectedSong || scoreBusy ? 0.5 : 1 }}
+            >
+              {scoreBusy ? t(locale, 'generatingScore') : t(locale, 'generateScore')}
+            </button>
+          </div>
+
+          <MergedScoreView
+            lrcText={songConfig.lrcText || ''}
+            notesText={songConfig.notes || ''}
+            duration={duration}
+            playing={playing}
+            autoScroll={songConfig.autoScroll}
+            seekVersion={seekVersion}
+            currentTimeRef={currentTimeRef}
+            placeholder={t(locale, 'mergedPlaceholder')}
+          />
+
+          <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
+            <input
+              type="checkbox"
+              checked={songConfig.autoScroll}
+              onChange={(e) => updateConfig({ autoScroll: e.target.checked })}
+            />
+            <span>{t(locale, 'autoScroll')}</span>
+          </label>
         </div>
       ) : activeTab === 'lyrics' ? (
         <div className="right-tab-fill">

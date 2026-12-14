@@ -93,6 +93,14 @@ function isJianpuScoreLine(line: string): boolean {
   return line.includes('|') || /(?:^|\s)[0-7][\u0307\u0323]*(?:__|_|[.])?(?:\s|$)/.test(line);
 }
 
+export function renderJianpuBody(body: string, keyPrefix: string): React.ReactNode {
+  if (!isJianpuScoreLine(body)) {
+    return <span className="jp-comment-line">{body}</span>;
+  }
+  const groups = body.split(/\s+/).filter(Boolean);
+  return groups.map((g, gIdx) => renderBeatGroup(g, `${keyPrefix}-${gIdx}`));
+}
+
 export const JianpuView: React.FC<JianpuViewProps> = ({ text, placeholder, containerRef }) => {
   const trimmed = (text || '').trim();
   if (!trimmed) {

@@ -27,7 +27,7 @@ React 前端，负责 UI 呈现和 Web Audio API 实时音频处理。逻辑被�
 - **`useAudioDevices`：** 权限探测后立即释放麦克风占用，并监听 `devicechange` 事件实时更新设备列表。
 - **`useMicEngine` 与 `utils/micGraph.ts`：** 处理麦克风输入，配备实时 DSP 效果链（Auto-Tune 修音、双二阶滤波器 EQ、按需创建并在归零时立即销毁释放的 Tone.js Freeverb 混响、DynamicsCompressorNode 限幅器），支持持久化于 `global-config.json` 的跨曲复用混响预设。
 - **`usePlaybackEngine` 与 `utils/playbackGraph.ts`：** 支持并行离线线程 WAV 解码（`decodeAudioData` + TypedArray 快速回退）、观众与耳返双设备硬件 `outputLatency` 延迟对齐、0 半音自动绕过 SoundTouch、15ms 无爆音路由矩阵交叉淡入淡出，以及拖动/调偏移时不断麦重调度。
-- **`KaraokeStage`、`KaraokeLyricsView`、`RoutingMatrix` 与 `DeviceSelector`：** 零滚动全视口工作室布局，包含常驻三列音频设备面板、舞台下方实时混音与路由矩阵、右侧三标签页（`歌词` / `麦克风混音` / `乐谱`）、三模式舞台切换（`原画视频` / 带描边阴影的 `视频 + 歌词` 叠加 / `卡拉OK歌词`）、基于 `playbackRate` 的平滑 `<video>` 锁相以及按需运行的 `rAF` 循环（空闲零 CPU 占用）。
+- **`KaraokeStage`、`KaraokeLyricsView`、`MergedScoreView`、`RoutingMatrix` 与 `DeviceSelector`：** 零滚动全视口工作室布局，包含常驻音频设备与麦克风均衡/混响面板、舞台下方实时混音与路由矩阵、右侧独立三标签歌谱面板（默认**歌词 + 简谱**合并视图 / `歌词 (.lrc)` / `简谱`）、三模式舞台切换（`原画视频` / 带描边阴影的 `视频 + 歌词` 叠加 / `卡拉OK歌词`）、基于 `playbackRate` 的平滑 `<video>` 锁相以及按需运行的 `rAF` 循环（空闲零 CPU 占用）。
 - **`UpdateButton`：** 顶部栏版本号徽章与交互式更新按钮，触发 `check-for-updates` / `install-update` 并实时展示下载或构建进度。
 - **`useSongLibrary`：** 管理文件系统状态和曲库目录。
 

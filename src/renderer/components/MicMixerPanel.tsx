@@ -9,7 +9,111 @@ interface MicMixerPanelProps {
   saveGlobal: (config: GlobalConfig) => void;
 }
 
-export const MicMixerPanel: React.FC<MicMixerPanelProps> = ({
+export const MicEqControls: React.FC<MicMixerPanelProps> = ({
+  locale,
+  globalConfig,
+  saveGlobal
+}) => {
+  return (
+    <div className="mic-eq-compact">
+      <div className="reverb-section-header">
+        <span className="compact-section-title">{t(locale, 'micLiveMix')}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label className="checkbox-row" style={{ fontSize: '0.74rem', gap: 5 }}>
+            <input
+              type="checkbox"
+              checked={globalConfig.micAutoTune || false}
+              onChange={(e) => saveGlobal({ ...globalConfig, micAutoTune: e.target.checked })}
+            />
+            <span>{t(locale, 'micAutoTune')}</span>
+          </label>
+          <button
+            className="btn-tiny"
+            onClick={() =>
+              saveGlobal({
+                ...globalConfig,
+                micVolume: 0.8,
+                micBass: 0,
+                micTreble: 0,
+                micAutoTune: false
+              })
+            }
+          >
+            {t(locale, 'reset')}
+          </button>
+        </div>
+      </div>
+
+      <div className="mic-eq-sliders-grid">
+        <label className="compact-slider-row">
+          <span>
+            {t(locale, 'micVolume')}:{' '}
+            <EditableNumber
+              value={globalConfig.micVolume}
+              onChange={(val) => saveGlobal({ ...globalConfig, micVolume: val })}
+              min={0}
+              max={1}
+            />
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={globalConfig.micVolume}
+            onChange={(e) => saveGlobal({ ...globalConfig, micVolume: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="compact-slider-row">
+          <span>
+            {t(locale, 'micBass')}:{' '}
+            <EditableNumber
+              value={globalConfig.micBass}
+              onChange={(val) => saveGlobal({ ...globalConfig, micBass: Math.round(val) })}
+              toFixed={0}
+              suffix=" dB"
+              min={-12}
+              max={12}
+            />
+          </span>
+          <input
+            type="range"
+            min="-12"
+            max="12"
+            step="1"
+            value={globalConfig.micBass}
+            onChange={(e) => saveGlobal({ ...globalConfig, micBass: Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="compact-slider-row">
+          <span>
+            {t(locale, 'micTreble')}:{' '}
+            <EditableNumber
+              value={globalConfig.micTreble}
+              onChange={(val) => saveGlobal({ ...globalConfig, micTreble: Math.round(val) })}
+              toFixed={0}
+              suffix=" dB"
+              min={-12}
+              max={12}
+            />
+          </span>
+          <input
+            type="range"
+            min="-12"
+            max="12"
+            step="1"
+            value={globalConfig.micTreble}
+            onChange={(e) => saveGlobal({ ...globalConfig, micTreble: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+    </div>
+  );
+};
+
+export const MicReverbPanel: React.FC<MicMixerPanelProps> = ({
   locale,
   globalConfig,
   saveGlobal
@@ -77,35 +181,69 @@ export const MicMixerPanel: React.FC<MicMixerPanelProps> = ({
   };
 
   return (
-    <>
-      <h3 className="panel-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        {t(locale, 'micLiveMix')}
-        <button
-          className="btn-tiny"
-          onClick={() =>
-            saveGlobal({
-              ...globalConfig,
-              micVolume: 0.8,
-              micBass: 0,
-              micTreble: 0,
-              micReverb: 0,
-              micRoomSize: 0.8,
-              micDampening: 3000,
-              micAutoTune: false
-            })
-          }
-        >
+    <div className="reverb-permanent-section">
+      <div className="reverb-section-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span className="compact-section-title">{t(locale, 'micReverb')}</span>
+          {isReverbOff && (
+            <span className="reverb-bypass-pill">{t(locale, 'reverbOffBypassed')}</span>
+          )}
+        </div>
+        <button className="btn-tiny" onClick={handleResetReverb}>
           {t(locale, 'reset')}
         </button>
-      </h3>
+      </div>
 
-      <div className="control-group">
-        <label className="range-label">
+      <div className="reverb-profiles-inline">
+        <select
+          aria-label={t(locale, 'reverbProfiles')}
+          value={activeProfileId}
+          onChange={(e) => handleSelectProfile(e.target.value)}
+          className="reverb-profile-select"
+        >
+          <option value="">{t(locale, 'selectReverbProfile')}</option>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({Math.round(p.micReverb * 100)}%)
+            </option>
+          ))}
+        </select>
+        {activeProfileId && (
+          <button
+            className="btn-inline-delete"
+            onClick={handleDeleteProfile}
+            title={t(locale, 'delete')}
+          >
+            ×
+          </button>
+        )}
+        <input
+          type="text"
+          value={profileName}
+          placeholder={t(locale, 'reverbProfilePlaceholder')}
+          onChange={(e) => setProfileName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleSaveProfile();
+          }}
+          className="reverb-profile-input"
+        />
+        <button
+          className="btn-tiny"
+          onClick={handleSaveProfile}
+          disabled={!profileName.trim()}
+          style={{ opacity: profileName.trim() ? 1 : 0.45, padding: '4px 8px' }}
+        >
+          {t(locale, 'saveProfile')}
+        </button>
+      </div>
+
+      <div className="reverb-sliders-grid">
+        <label className="compact-slider-row">
           <span>
-            {t(locale, 'micVolume')}:{' '}
+            {t(locale, 'micReverb')}:{' '}
             <EditableNumber
-              value={globalConfig.micVolume}
-              onChange={(val) => saveGlobal({ ...globalConfig, micVolume: val })}
+              value={globalConfig.micReverb}
+              onChange={(val) => saveGlobal({ ...globalConfig, micReverb: val })}
               min={0}
               max={1}
             />
@@ -115,190 +253,53 @@ export const MicMixerPanel: React.FC<MicMixerPanelProps> = ({
             min="0"
             max="1"
             step="0.01"
-            value={globalConfig.micVolume}
-            onChange={(e) => saveGlobal({ ...globalConfig, micVolume: Number(e.target.value) })}
+            value={globalConfig.micReverb}
+            onChange={(e) => saveGlobal({ ...globalConfig, micReverb: Number(e.target.value) })}
           />
         </label>
 
-        <label className="range-label">
+        <label className="compact-slider-row" style={{ opacity: isReverbOff ? 0.5 : 1 }}>
           <span>
-            {t(locale, 'micBass')}:{' '}
+            {t(locale, 'micRoomSize')}:{' '}
             <EditableNumber
-              value={globalConfig.micBass}
-              onChange={(val) => saveGlobal({ ...globalConfig, micBass: Math.round(val) })}
-              toFixed={0}
-              suffix=" dB"
-              min={-12}
-              max={12}
-            />
-          </span>
-          <input
-            type="range"
-            min="-12"
-            max="12"
-            step="1"
-            value={globalConfig.micBass}
-            onChange={(e) => saveGlobal({ ...globalConfig, micBass: Number(e.target.value) })}
-          />
-        </label>
-
-        <label className="range-label">
-          <span>
-            {t(locale, 'micTreble')}:{' '}
-            <EditableNumber
-              value={globalConfig.micTreble}
-              onChange={(val) => saveGlobal({ ...globalConfig, micTreble: Math.round(val) })}
-              toFixed={0}
-              suffix=" dB"
-              min={-12}
-              max={12}
-            />
-          </span>
-          <input
-            type="range"
-            min="-12"
-            max="12"
-            step="1"
-            value={globalConfig.micTreble}
-            onChange={(e) => saveGlobal({ ...globalConfig, micTreble: Number(e.target.value) })}
-          />
-        </label>
-
-        <label className="checkbox-row" style={{ fontSize: '0.84rem' }}>
-          <input
-            type="checkbox"
-            checked={globalConfig.micAutoTune || false}
-            onChange={(e) => saveGlobal({ ...globalConfig, micAutoTune: e.target.checked })}
-          />
-          <span>{t(locale, 'micAutoTune')}</span>
-        </label>
-      </div>
-
-      {/* Dedicated Reverb Panel with Skip-Processing Reset & Reusable Profiles */}
-      <div className="reverb-section-card">
-        <div className="reverb-section-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className="compact-section-title">{t(locale, 'micReverb')}</span>
-            {isReverbOff && (
-              <span className="reverb-bypass-pill">{t(locale, 'reverbOffBypassed')}</span>
-            )}
-          </div>
-          <button className="btn-tiny" onClick={handleResetReverb}>
-            {t(locale, 'reset')}
-          </button>
-        </div>
-
-        {/* Reusable Saved Reverb Profiles */}
-        <div className="reverb-profile-row">
-          <select
-            aria-label={t(locale, 'reverbProfiles')}
-            value={activeProfileId}
-            onChange={(e) => handleSelectProfile(e.target.value)}
-            style={{ flex: 1, minWidth: 0, padding: '5px 8px', fontSize: '0.78rem' }}
-          >
-            <option value="">{t(locale, 'selectReverbProfile')}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({Math.round(p.micReverb * 100)}%)
-              </option>
-            ))}
-          </select>
-          {activeProfileId && (
-            <button
-              className="btn-inline-delete"
-              onClick={handleDeleteProfile}
-              title={t(locale, 'delete')}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
-        <div className="reverb-profile-row">
-          <input
-            type="text"
-            value={profileName}
-            placeholder={t(locale, 'reverbProfilePlaceholder')}
-            onChange={(e) => setProfileName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSaveProfile();
-            }}
-            style={{ flex: 1, minWidth: 0, padding: '5px 8px', fontSize: '0.78rem' }}
-          />
-          <button
-            className="btn-tiny"
-            onClick={handleSaveProfile}
-            disabled={!profileName.trim()}
-            style={{ opacity: profileName.trim() ? 1 : 0.45, padding: '5px 10px' }}
-          >
-            {t(locale, 'saveProfile')}
-          </button>
-        </div>
-
-        <div className="control-group" style={{ gap: 8 }}>
-          <label className="range-label">
-            <span>
-              {t(locale, 'micReverb')}:{' '}
-              <EditableNumber
-                value={globalConfig.micReverb}
-                onChange={(val) => saveGlobal({ ...globalConfig, micReverb: val })}
-                min={0}
-                max={1}
-              />
-            </span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={globalConfig.micReverb}
-              onChange={(e) => saveGlobal({ ...globalConfig, micReverb: Number(e.target.value) })}
-            />
-          </label>
-
-          <label className="range-label" style={{ opacity: isReverbOff ? 0.52 : 1 }}>
-            <span>
-              {t(locale, 'micRoomSize')}:{' '}
-              <EditableNumber
-                value={globalConfig.micRoomSize ?? 0.8}
-                onChange={(val) => saveGlobal({ ...globalConfig, micRoomSize: val })}
-                min={0}
-                max={1}
-              />
-            </span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
               value={globalConfig.micRoomSize ?? 0.8}
-              onChange={(e) => saveGlobal({ ...globalConfig, micRoomSize: Number(e.target.value) })}
+              onChange={(val) => saveGlobal({ ...globalConfig, micRoomSize: val })}
+              min={0}
+              max={1}
             />
-          </label>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={globalConfig.micRoomSize ?? 0.8}
+            onChange={(e) => saveGlobal({ ...globalConfig, micRoomSize: Number(e.target.value) })}
+          />
+        </label>
 
-          <label className="range-label" style={{ opacity: isReverbOff ? 0.52 : 1 }}>
-            <span>
-              {t(locale, 'micDampening')}:{' '}
-              <EditableNumber
-                value={globalConfig.micDampening ?? 3000}
-                onChange={(val) => saveGlobal({ ...globalConfig, micDampening: val })}
-                toFixed={0}
-                suffix=" Hz"
-                min={1000}
-                max={8000}
-              />
-            </span>
-            <input
-              type="range"
-              min="1000"
-              max="8000"
-              step="100"
+        <label className="compact-slider-row" style={{ opacity: isReverbOff ? 0.5 : 1 }}>
+          <span>
+            {t(locale, 'micDampening')}:{' '}
+            <EditableNumber
               value={globalConfig.micDampening ?? 3000}
-              onChange={(e) => saveGlobal({ ...globalConfig, micDampening: Number(e.target.value) })}
+              onChange={(val) => saveGlobal({ ...globalConfig, micDampening: val })}
+              toFixed={0}
+              suffix=" Hz"
+              min={1000}
+              max={8000}
             />
-          </label>
-        </div>
+          </span>
+          <input
+            type="range"
+            min="1000"
+            max="8000"
+            step="100"
+            value={globalConfig.micDampening ?? 3000}
+            onChange={(e) => saveGlobal({ ...globalConfig, micDampening: Number(e.target.value) })}
+          />
+        </label>
       </div>
-    </>
+    </div>
   );
 };
