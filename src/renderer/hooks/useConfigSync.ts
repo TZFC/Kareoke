@@ -21,6 +21,7 @@ export const useConfigSync = (
     micRoomSize: 0.8,
     micDampening: 3000,
     micAutoTune: false,
+    reverbProfiles: [],
     routeMicToAudience: true,
     routeMicToMonitor: false,
     whisperModel: 'onnx-community/whisper-small',

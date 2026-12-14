@@ -24,7 +24,7 @@ export interface MicBranchNodes {
   bassFilter: BiquadFilterNode;
   trebleFilter: BiquadFilterNode;
   preDelay: DelayNode;
-  reverb: Tone.Freeverb;
+  reverb: Tone.Freeverb | null;
   reverbGain: GainNode;
   compressor: DynamicsCompressorNode;
   routeGain: GainNode;
@@ -60,12 +60,16 @@ export function createMicBranch(
   const preDelay = ctx.createDelay(1.0);
   preDelay.delayTime.value = 0.04;
 
-  const reverb = new Tone.Freeverb({
-    context: getToneContext(ctx),
-    roomSize: gConfig.micRoomSize ?? 0.8,
-    dampening: gConfig.micDampening ?? 3000,
-    wet: 1
-  });
+  // Skip allocating Tone.Freeverb DSP nodes entirely when reverb is 0
+  const reverb =
+    gConfig.micReverb > 0
+      ? new Tone.Freeverb({
+          context: getToneContext(ctx),
+          roomSize: gConfig.micRoomSize ?? 0.8,
+          dampening: gConfig.micDampening ?? 3000,
+          wet: 1
+        })
+      : null;
 
   const reverbGain = ctx.createGain();
   reverbGain.gain.value = gConfig.micReverb;
@@ -114,7 +118,7 @@ export function disconnectMicBranch(branch: MicBranchNodes) {
   try { branch.trebleFilter.disconnect(); } catch {}
   try { branch.gain.disconnect(); } catch {}
   try { branch.preDelay.disconnect(); } catch {}
-  try { branch.reverb.disconnect(); } catch {}
+  try { branch.reverb?.disconnect(); } catch {}
   try { branch.reverbGain.disconnect(); } catch {}
   try { branch.compressor.disconnect(); } catch {}
   try { branch.routeGain.disconnect(); } catch {}
@@ -144,10 +148,22 @@ export function connectMicBranch(
   // Always keep output chain connected through routeGain so toggling mic routing fades smoothly without clicks
   branch.gain.connect(branch.compressor);
   if (gConfig.micReverb > 0) {
+    if (!branch.reverb) {
+      branch.reverb = new Tone.Freeverb({
+        context: getToneContext(branch.ctx),
+        roomSize: gConfig.micRoomSize ?? 0.8,
+        dampening: gConfig.micDampening ?? 3000,
+        wet: 1
+      });
+    }
     branch.gain.connect(branch.preDelay);
     Tone.connect(branch.preDelay, branch.reverb);
     Tone.connect(branch.reverb, branch.reverbGain);
     branch.reverbGain.connect(branch.compressor);
+  } else if (branch.reverb) {
+    // Dispose Tone.Freeverb immediately when reverb is turned off/reset so zero DSP CPU is consumed
+    try { branch.reverb.dispose(); } catch {}
+    branch.reverb = null;
   }
   branch.compressor.connect(branch.routeGain);
   branch.routeGain.connect(branch.ctx.destination);
@@ -160,13 +176,16 @@ export function updateMicBranchParams(branch: MicBranchNodes, gConfig: GlobalCon
   branch.trebleFilter.gain.setTargetAtTime(gConfig.micTreble, now, 0.01);
   branch.reverbGain.gain.setTargetAtTime(gConfig.micReverb, now, 0.01);
   branch.routeGain.gain.setTargetAtTime(routed ? 1 : 0, now, 0.015);
-  branch.reverb.roomSize.value = gConfig.micRoomSize ?? 0.8;
-  branch.reverb.dampening = gConfig.micDampening ?? 3000;
+  if (branch.reverb) {
+    branch.reverb.roomSize.value = gConfig.micRoomSize ?? 0.8;
+    branch.reverb.dampening = gConfig.micDampening ?? 3000;
+  }
   branch.pitchShift.wet.value = gConfig.micAutoTune ? 1 : 0;
   branch.pitchShift.dry.value = gConfig.micAutoTune ? 0 : 1;
 }
 
 export function disposeMicBranch(branch: MicBranchNodes) {
   disconnectMicBranch(branch);
-  try { branch.reverb.dispose(); } catch {}
+  try { branch.reverb?.dispose(); } catch {}
+  branch.reverb = null;
 }

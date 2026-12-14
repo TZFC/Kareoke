@@ -26,6 +26,7 @@ const DEFAULT_GLOBAL_CONFIG = {
   micRoomSize: 0.8,
   micDampening: 3000,
   micAutoTune: false,
+  reverbProfiles: [],
   routeMicToAudience: true,
   routeMicToMonitor: false,
   whisperModel: DEFAULT_WHISPER_MODEL,

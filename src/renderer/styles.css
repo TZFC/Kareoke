@@ -625,6 +625,39 @@ select:focus {
   padding-right: 2px;
 }
 
+/* Dedicated Reverb Card & Reusable Profiles */
+.reverb-section-card {
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reverb-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.reverb-bypass-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.reverb-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .studio-textarea {
   flex: 1;
   min-height: 0;

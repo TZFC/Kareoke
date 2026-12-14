@@ -47,6 +47,14 @@ export type ProcessingJobState = {
   error?: string;
 };
 
+export type ReverbProfile = {
+  id: string;
+  name: string;
+  micReverb: number;
+  micRoomSize: number;
+  micDampening: number;
+};
+
 export type GlobalConfig = {
   microphoneDevice: string;
   audienceDevice: string;
@@ -58,6 +66,7 @@ export type GlobalConfig = {
   micRoomSize: number;
   micDampening: number;
   micAutoTune: boolean;
+  reverbProfiles?: ReverbProfile[];
   routeMicToAudience: boolean;
   routeMicToMonitor: boolean;
   whisperModel?: string;

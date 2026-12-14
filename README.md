@@ -27,7 +27,7 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 
 ### 🎛️ Real-Time DSP Microphone Processing
 - **Hardware Routing Matrix:** Route your microphone independently to your headphones (Monitor) or your main speakers (Audience).
-- **Live Reverb & EQ:** Apply algorithmic reverb (with Room Size and Dampening), bass, and treble adjustments to your microphone in real-time.
+- **Live Reverb, Reusable Profiles & True Bypass:** Apply algorithmic reverb (with Room Size and Dampening), save and reuse custom Reverb Profiles across all songs, or click **Reset** to set reverb to `0` and completely skip/dispose reverb DSP processing for lower CPU and latency.
 - **Real-Time Pitch Correction:** Auto-tune snaps your vocal pitch to key with zero latency.
 - **Audio Limiter:** Built-in Dynamics Compressor protects against digital clipping and distortion when singing loudly.
 - **Pitch & Volume Control:** Pitch-shift and volume-control the instrumental and vocal tracks—with a toggle to link both pitch shifts together or adjust them independently.
