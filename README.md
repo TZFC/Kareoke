@@ -35,8 +35,9 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 ### 🎨 Dynamic Theme
 - **System Integrated:** Automatically switches between Dark and Light mode based on your Windows OS preference.
 
-### 💾 Persistent Configuration
-Once you dial in the perfect pitch shift, reverb setting, or lyric offset for a song, Peachy remembers it! All configurations are saved automatically per-song.
+### 💾 Persistent Configuration & One-Click GitHub Updates
+- **Per-Song Memory:** Once you dial in the perfect pitch shift, reverb setting, or lyric offset for a song, Peachy remembers it automatically.
+- **In-App Update Button:** Click **Check for Updates** in the header bar at any time to pull the latest version from GitHub (auto-downloads and installs GitHub Releases on packaged builds, or pulls and rebuilds from `origin/main` when running from source).
 
 ## Getting Started
 

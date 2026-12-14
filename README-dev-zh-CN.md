@@ -18,6 +18,7 @@ Node.js 后端，负责处理繁重的工作、文件处理和 AI 推理。
 - **传统 LRC 提取 (`src/ai/lrcMetadata.ts`)：** 在回退到 AI 转录之前，优先检查同目录 `.lrc` 侧车文件以及音频内嵌 `ffmetadata` 歌词标签。
 - **人声音轨 VAD 与哼唱/幻觉过滤 (`src/ai/vocalVad.ts`, `src/ai/lrcPostProcess.ts`)：** 16kHz 人声音轨自适应能量 VAD 配合声学哼唱分类（高频辅音能量比、95 分位过零率、音节能量调制），以及 gzip 压缩比（`> 2.4`）、语速合理性、纯语气词、多语言黑名单和异常语种孤立行裁剪。
 - **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@huggingface/transformers` v4（默认量化版 `onnx-community/whisper-small`，可选 `tiny` / `base` / `whisper-large-v3-turbo`，本地缓存于 `userData/models`），内置整曲语言自动检测、逐段 `<|nocaptions|>` (`no_speech_prob`) 门控与防循环解码参数（`condition_on_previous_text: false`、`no_repeat_ngram_size: 4`）。
+- **GitHub 更新模块 (`src/updater.ts`)：** 打包版本使用 `electron-updater` 对接 GitHub Releases (`TZFC/Kareoke`) 自动下载安装，源码运行环境通过 `git fetch` / `git pull --ff-only` 与自动构建（并回退至 GitHub Releases API）拉取更新，并通过 IPC 实时广播 `update-status` 状态。
 - **AI 生成简谱 (`src/ai/generateNMN.ts`)：** 使用 `@spotify/basic-pitch` 配合加速的 `@tensorflow/tfjs-backend-wasm`（SIMD/XNNPACK）后端与本地文件系统 TFJS `IOHandler` 评估 22050Hz 单声道人声轨，提取 MIDI 音高并将其映射到简谱记号。
 
 ### 2. 渲染进程 (`src/renderer/App.tsx`)
@@ -28,6 +29,7 @@ React 前端，负责 UI 呈现和 Web Audio API 实时音频处理。逻辑被�
 - **`usePlaybackEngine` 与 `utils/playbackGraph.ts`：** 管理分离音轨（人声与伴奏）的播放、实时 SoundTouch 变调、音频路由矩阵切换及监听偏移调度。播放进度通过 `MutableRefObject` 跟踪，实现 60fps 流畅更新。
 - **`useConfigSync`：** 防抖并持久化保存用户的配置更改至本地磁盘。
 - **`KaraokeStage`、`KaraokeLyricsView` 与 `utils/karaokeLyrics.ts`：** 提供演唱舞台视图，支持视频源的原画视频 / 卡拉OK歌词切换、静音 `<video>` 与 `currentTimeRef` 同步、匀速白转蓝逐字染色、可配置预告行数 **N**、长停顿收缩倒计时条以及全屏模式。
+- **`UpdateButton`：** 顶部栏版本号徽章与交互式更新按钮，触发 `check-for-updates` / `install-update` 并实时展示下载或构建进度。
 - **`useSongLibrary`：** 管理文件系统状态和曲库目录。
 
 ## 开发环境设置
@@ -64,4 +66,4 @@ npm run build
 1. 更新 `package.json` 中的版本号。
 2. 提交并将代码推送到 GitHub。
 3. 转到 GitHub 上的 **Actions** 选项卡，选择 **Release** 工作流，然后点击 **Run workflow**。
-GitHub Action 将自动构建 NSIS 安装包并作为 GitHub Release 发布。应用程序启动时会自动检查更新。
+GitHub Action 将自动构建 NSIS 安装包并作为 GitHub Release 发布。应用程序不仅在启动时自动检查更新，也在顶部栏提供手动**检查更新**按钮。

@@ -108,7 +108,14 @@ const translations = {
     checkpointSeparation: 'Vocal Separation',
     checkpointLyrics: 'Lyrics',
     queuedSuffix: '+{count} queued',
-    queuedForProcessing: 'Queued in background'
+    queuedForProcessing: 'Queued in background',
+    checkUpdates: 'Check for Updates',
+    checkingUpdates: 'Checking...',
+    updatingProgress: 'Updating {percent}%',
+    restartToUpdate: 'Restart to Update',
+    openRelease: 'Download Update',
+    upToDate: 'Up to date',
+    updateFailed: 'Update failed'
   },
   'zh-CN': {
     appTitle: '桃子卡拉OK',
@@ -217,7 +224,14 @@ const translations = {
     checkpointSeparation: '人声分离',
     checkpointLyrics: '歌词生成',
     queuedSuffix: '另有 {count} 首排队中',
-    queuedForProcessing: '已加入后台处理队列'
+    queuedForProcessing: '已加入后台处理队列',
+    checkUpdates: '检查更新',
+    checkingUpdates: '检查更新中...',
+    updatingProgress: '更新中 {percent}%',
+    restartToUpdate: '重启以完成更新',
+    openRelease: '前往下载更新',
+    upToDate: '已是最新版',
+    updateFailed: '更新失败'
   }
 };
 

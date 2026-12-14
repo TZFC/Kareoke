@@ -18,6 +18,7 @@ The Node.js backend handles heavy lifting, file processing, and AI inference.
 - **Traditional LRC Extraction (`src/ai/lrcMetadata.ts`):** Checks sibling `.lrc` sidecar files and FFmpeg `ffmetadata` embedded lyrics tags before falling back to AI transcription.
 - **Vocal-Stem VAD & Humming Rejection (`src/ai/vocalVad.ts`, `src/ai/lrcPostProcess.ts`):** Adaptive energy VAD with acoustic humming/drone classification (high-frequency articulation ratio, 95th-percentile ZCR, syllable RMS modulation) plus gzip compression-ratio (`> 2.4`), speaking-rate, filler-vocalization, blocklist, and cross-script outlier trimming.
 - **AI Lyrics (`src/ai/generateLRC.ts`):** Uses `@huggingface/transformers` v4 (`onnx-community/whisper-small` q8 default, plus `tiny`, `base`, and `whisper-large-v3-turbo`, cached locally in `userData/models`) with song-level language detection, per-segment `<|nocaptions|>` (`no_speech_prob`) gating, and anti-loop decoding (`condition_on_previous_text: false`, `no_repeat_ngram_size: 4`).
+- **GitHub Updater (`src/updater.ts`):** Manages `electron-updater` against GitHub Releases (`TZFC/Kareoke`) in packaged builds and `git fetch` / `git pull --ff-only` + rebuild (with GitHub Releases API fallback) in source builds, broadcasting live `update-status` events over IPC.
 - **AI Notation (`src/ai/generateNMN.ts`):** Uses `@spotify/basic-pitch` on the accelerated `@tensorflow/tfjs-backend-wasm` (SIMD/XNNPACK) backend with a local filesystem TFJS `IOHandler` to evaluate 22050Hz mono vocal audio and map extracted MIDI pitches to Jianpu notation.
 
 ### 2. Renderer Process (`src/renderer/App.tsx`)
@@ -28,6 +29,7 @@ The React frontend handles the UI and real-time Web Audio API processing. The lo
 - **`usePlaybackEngine` & `utils/playbackGraph.ts`:** Manages split-stem playback, real-time SoundTouch pitch-shifting, routing matrix updates, and vocal monitoring offset scheduling. Playhead position is tracked via `MutableRefObject` for 60fps UI updates without React re-render overhead.
 - **`useConfigSync`:** Debounces and persists user configuration overrides to disk.
 - **`KaraokeStage`, `KaraokeLyricsView`, & `utils/karaokeLyrics.ts`:** Renders the stage viewport with Original Video / Karaoke Lyrics toggle for video inputs, muted `<video>` sync against `currentTimeRef`, uniform-speed white-to-blue token fill, configurable upcoming **N** lines, shrinking long-pause countdown bar, and fullscreen mode.
+- **`UpdateButton`:** Header version badge and interactive button that triggers `check-for-updates` / `install-update` and reflects live download/build progress.
 - **`useSongLibrary`:** Manages the file system state and library catalog.
 
 ## Development Setup
@@ -64,4 +66,4 @@ To trigger a new production release and auto-update:
 1. Update the version number in `package.json`.
 2. Commit and push your changes to GitHub.
 3. Go to the **Actions** tab on GitHub, select the **Release** workflow, and click **Run workflow**.
-The GitHub Action will automatically build the NSIS installer and publish it as a GitHub Release. The app will check for updates on startup.
+The GitHub Action will automatically build the NSIS installer and publish it as a GitHub Release. The app checks for updates on startup and also provides a manual **Check for Updates** button in the header.

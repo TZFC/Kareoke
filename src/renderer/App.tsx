@@ -14,6 +14,7 @@ import { MixerPanel } from './components/MixerPanel';
 import { MicMixerPanel } from './components/MicMixerPanel';
 import { LyricsNotesPanel } from './components/LyricsNotesPanel';
 import { KaraokeStage } from './components/KaraokeStage';
+import { UpdateButton } from './components/UpdateButton';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Global error/rejection catchers
@@ -231,19 +232,22 @@ function App() {
           <h1>{t(locale, 'appTitle')}</h1>
           <p className="subtext">{t(locale, 'feedback')}</p>
         </div>
-        <div className="language-switcher">
-          <label>{t(locale, 'language')}</label>
-          <select
-            value={locale}
-            onChange={(e) => {
-              const language = e.target.value as Locale;
-              setLocale(language);
-              saveGlobal({ ...globalConfig, language });
-            }}
-          >
-            <option value="en-US">{t(locale, 'english')}</option>
-            <option value="zh-CN">{t(locale, 'chinese')}</option>
-          </select>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16 }}>
+          <UpdateButton locale={locale} />
+          <div className="language-switcher">
+            <label>{t(locale, 'language')}</label>
+            <select
+              value={locale}
+              onChange={(e) => {
+                const language = e.target.value as Locale;
+                setLocale(language);
+                saveGlobal({ ...globalConfig, language });
+              }}
+            >
+              <option value="en-US">{t(locale, 'english')}</option>
+              <option value="zh-CN">{t(locale, 'chinese')}</option>
+            </select>
+          </div>
         </div>
       </div>
       <div className="container">

@@ -21,5 +21,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('processing-job-update', callback);
     return () => ipcRenderer.removeListener('processing-job-update', callback);
   },
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  onUpdateStatus: (callback: (event: any, data: any) => void) => {
+    ipcRenderer.on('update-status', callback);
+    return () => ipcRenderer.removeListener('update-status', callback);
+  },
   log: (level: string, message: string) => ipcRenderer.send('log-message', level, message)
 });

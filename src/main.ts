@@ -5,9 +5,9 @@ import * as http from 'http';
 import log from 'electron-log';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegStatic from 'ffmpeg-static';
-import { autoUpdater } from 'electron-updater';
 import { registerIpcHandlers } from './ipcHandlers';
 import { processingQueue } from './processingQueue';
+import { registerUpdater } from './updater';
 
 const logFilePath = app.isPackaged
   ? path.join(app.getPath('userData'), 'peachy-kareoke.log')
@@ -24,10 +24,6 @@ try {
 log.transports.file.resolvePathFn = () => logFilePath;
 Object.assign(console, log.functions);
 log.info('Application Starting...');
-
-// Setup Auto Updater Logging
-autoUpdater.logger = log;
-(autoUpdater.logger as any).transports.file.level = 'info';
 
 let resolvedFfmpegPath = '';
 if (ffmpegStatic) {
@@ -223,13 +219,7 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = 'system';
   await ensureDirectories();
   createWindow();
-
-  // Check for updates
-  if (app.isPackaged) {
-    autoUpdater.checkForUpdatesAndNotify().catch((err) => {
-      log.error(`Auto-update error: ${err}`);
-    });
-  }
+  registerUpdater();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

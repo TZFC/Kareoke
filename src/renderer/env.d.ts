@@ -16,6 +16,10 @@ declare global {
     onProgress(callback: (event: any, data: any) => void): () => void;
     onStatus(callback: (event: any, data: any) => void): () => void;
     onProcessingJob(callback: (event: any, data: any) => void): () => void;
+    getAppVersion(): Promise<string>;
+    checkForUpdates(): Promise<any>;
+    installUpdate(): Promise<void>;
+    onUpdateStatus(callback: (event: any, data: any) => void): () => void;
     log(level: string, message: string): void;
   }
 
