@@ -19,14 +19,13 @@ interface ActiveMicState {
   lastRoutingState?: string;
 }
 
-function computeRoutingState(gConfig: GlobalConfig): string {
+function computeDspTopologyState(gConfig: GlobalConfig): string {
+  // Routing on/off is handled click-free via routeGain without rebuilding graph connections
   return JSON.stringify({
     micAutoTune: gConfig.micAutoTune,
     micBassActive: gConfig.micBass !== 0,
     micTrebleActive: gConfig.micTreble !== 0,
-    micReverbActive: gConfig.micReverb > 0,
-    routeMicToAudience: gConfig.routeMicToAudience,
-    routeMicToMonitor: gConfig.routeMicToMonitor
+    micReverbActive: gConfig.micReverb > 0
   });
 }
 
@@ -69,18 +68,18 @@ export const useMicEngine = () => {
 
     state.micAutoTuneEnabled = Boolean(gConfig.micAutoTune);
 
-    const newRoutingState = computeRoutingState(gConfig);
-    if (state.lastRoutingState !== newRoutingState) {
-      connectMicBranch(state.audienceBranch, gConfig, Boolean(gConfig.routeMicToAudience));
-      connectMicBranch(state.monitorBranch, gConfig, Boolean(gConfig.routeMicToMonitor));
+    const newTopologyState = computeDspTopologyState(gConfig);
+    if (state.lastRoutingState !== newTopologyState) {
+      connectMicBranch(state.audienceBranch, gConfig);
+      connectMicBranch(state.monitorBranch, gConfig);
       if (state.analyser) {
         state.audienceBranch.source.connect(state.analyser);
       }
-      state.lastRoutingState = newRoutingState;
+      state.lastRoutingState = newTopologyState;
     }
 
-    updateMicBranchParams(state.audienceBranch, gConfig);
-    updateMicBranchParams(state.monitorBranch, gConfig);
+    updateMicBranchParams(state.audienceBranch, gConfig, Boolean(gConfig.routeMicToAudience));
+    updateMicBranchParams(state.monitorBranch, gConfig, Boolean(gConfig.routeMicToMonitor));
   }, []);
 
   const startMicInput = useCallback(
@@ -109,14 +108,14 @@ export const useMicEngine = () => {
 
         micStreamRef.current = stream;
 
-        const audienceBranch = createMicBranch(audienceCtx, stream, gConfig);
-        const monitorBranch = createMicBranch(monitorCtx, stream, gConfig);
+        const audienceBranch = createMicBranch(audienceCtx, stream, gConfig, Boolean(gConfig.routeMicToAudience));
+        const monitorBranch = createMicBranch(monitorCtx, stream, gConfig, Boolean(gConfig.routeMicToMonitor));
 
         const analyser = audienceCtx.createAnalyser();
         analyser.fftSize = 2048;
 
-        connectMicBranch(audienceBranch, gConfig, Boolean(gConfig.routeMicToAudience));
-        connectMicBranch(monitorBranch, gConfig, Boolean(gConfig.routeMicToMonitor));
+        connectMicBranch(audienceBranch, gConfig);
+        connectMicBranch(monitorBranch, gConfig);
         audienceBranch.source.connect(analyser);
 
         const state: ActiveMicState = {
@@ -125,7 +124,7 @@ export const useMicEngine = () => {
           analyser,
           micAutoTuneEnabled: Boolean(gConfig.micAutoTune),
           currentTransposeSemitones: 0,
-          lastRoutingState: computeRoutingState(gConfig)
+          lastRoutingState: computeDspTopologyState(gConfig)
         };
         micStateRef.current = state;
 

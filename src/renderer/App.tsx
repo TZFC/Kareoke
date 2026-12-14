@@ -80,16 +80,9 @@ function App() {
   }, []);
 
   const handleSongConfigChanged = useCallback((changes: Partial<SongConfig>) => {
-    const needsGraphRebuild =
-      changes.offsetMs !== undefined ||
-      changes.routeBackingToAudience !== undefined ||
-      changes.routeBackingToMonitor !== undefined ||
-      changes.routeVocalToAudience !== undefined ||
-      changes.routeVocalToMonitor !== undefined;
-
-    if (playingRef.current && needsGraphRebuild) {
-      window.electronAPI.log('info', 'Live playback routing/offset changed. Rebuilding audio graph.');
-      // Defer to next microtask after React commits updated songConfigRef
+    // Only timing offset requires rescheduling sources; routing matrix toggles crossfade live with zero hiccup
+    if (playingRef.current && changes.offsetMs !== undefined) {
+      window.electronAPI.log('info', 'Live playback offset changed. Rescheduling audio sources.');
       queueMicrotask(() => {
         seekToRef.current(currentTimeBridgeRef.current.current);
       });

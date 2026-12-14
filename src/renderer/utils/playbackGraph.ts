@@ -67,68 +67,56 @@ export function buildPlaybackGraph(
   sConfig: SongConfig
 ): BuiltPlaybackGraph {
   const nodes: PlaybackNodes = {};
-  let audInstSource: AudioBufferSourceNode | null = null;
-  let monInstSource: AudioBufferSourceNode | null = null;
-  let audVocSource: AudioBufferSourceNode | null = null;
-  let monVocSource: AudioBufferSourceNode | null = null;
 
-  if (sConfig.routeBackingToAudience) {
-    window.electronAPI.log('info', 'startPlayback: Connecting backing track to audience');
-    const chain = connectStemChain(
-      audienceCtx,
-      instBuffer,
-      sConfig.instrumentalVolume,
-      sConfig.instrumentalPitch,
-      'audience-inst'
-    );
-    audInstSource = chain.source;
-    nodes.audInstGain = chain.gain;
-    nodes.stNodeAudInst = chain.stNode;
-  }
+  // Always connect all 4 stem chains (muted to 0 when unrouted) so toggling any checkbox
+  // in the Audio Routing Matrix smoothly crossfades gain with zero audio hiccup or mic restart.
+  const audInst = connectStemChain(
+    audienceCtx,
+    instBuffer,
+    sConfig.routeBackingToAudience ? sConfig.instrumentalVolume : 0,
+    sConfig.instrumentalPitch,
+    'audience-inst'
+  );
+  nodes.audInstGain = audInst.gain;
+  nodes.stNodeAudInst = audInst.stNode;
 
-  if (sConfig.routeBackingToMonitor) {
-    window.electronAPI.log('info', 'startPlayback: Connecting backing track to monitor');
-    const chain = connectStemChain(
-      monitorCtx,
-      instBuffer,
-      sConfig.instrumentalVolume,
-      sConfig.instrumentalPitch,
-      'monitor-inst'
-    );
-    monInstSource = chain.source;
-    nodes.monInstGain = chain.gain;
-    nodes.stNodeMonInst = chain.stNode;
-  }
+  const monInst = connectStemChain(
+    monitorCtx,
+    instBuffer,
+    sConfig.routeBackingToMonitor ? sConfig.instrumentalVolume : 0,
+    sConfig.instrumentalPitch,
+    'monitor-inst'
+  );
+  nodes.monInstGain = monInst.gain;
+  nodes.stNodeMonInst = monInst.stNode;
 
-  if (sConfig.routeVocalToAudience) {
-    window.electronAPI.log('info', 'startPlayback: Connecting vocal track to audience');
-    const chain = connectStemChain(
-      audienceCtx,
-      vocBuffer,
-      sConfig.vocalVolume,
-      sConfig.vocalPitch,
-      'audience-voc'
-    );
-    audVocSource = chain.source;
-    nodes.audVocGain = chain.gain;
-    nodes.stNodeAudVoc = chain.stNode;
-  }
+  const audVoc = connectStemChain(
+    audienceCtx,
+    vocBuffer,
+    sConfig.routeVocalToAudience ? sConfig.vocalVolume : 0,
+    sConfig.vocalPitch,
+    'audience-voc'
+  );
+  nodes.audVocGain = audVoc.gain;
+  nodes.stNodeAudVoc = audVoc.stNode;
 
-  if (sConfig.routeVocalToMonitor) {
-    window.electronAPI.log('info', 'startPlayback: Connecting vocal track to monitor');
-    const chain = connectStemChain(
-      monitorCtx,
-      vocBuffer,
-      sConfig.vocalVolume,
-      sConfig.vocalPitch,
-      'monitor-voc'
-    );
-    monVocSource = chain.source;
-    nodes.monVocGain = chain.gain;
-    nodes.stNodeMonVoc = chain.stNode;
-  }
+  const monVoc = connectStemChain(
+    monitorCtx,
+    vocBuffer,
+    sConfig.routeVocalToMonitor ? sConfig.vocalVolume : 0,
+    sConfig.vocalPitch,
+    'monitor-voc'
+  );
+  nodes.monVocGain = monVoc.gain;
+  nodes.stNodeMonVoc = monVoc.stNode;
 
-  return { nodes, audInstSource, monInstSource, audVocSource, monVocSource };
+  return {
+    nodes,
+    audInstSource: audInst.source,
+    monInstSource: monInst.source,
+    audVocSource: audVoc.source,
+    monVocSource: monVoc.source
+  };
 }
 
 export function schedulePlaybackSources(

@@ -47,13 +47,41 @@ export const useAudioEngine = (
     stopMicInput
   );
 
-  // Apply live volume and pitch changes instantly
+  // Apply live volume, routing matrix, and pitch changes seamlessly (click-free 15ms gain crossfade)
   useEffect(() => {
     const nodes = playbackNodesRef.current;
-    if (nodes.audInstGain) nodes.audInstGain.gain.value = songConfig.instrumentalVolume;
-    if (nodes.monInstGain) nodes.monInstGain.gain.value = songConfig.instrumentalVolume;
-    if (nodes.audVocGain) nodes.audVocGain.gain.value = songConfig.vocalVolume;
-    if (nodes.monVocGain) nodes.monVocGain.gain.value = songConfig.vocalVolume;
+    const audNow = audienceContextRef.current?.currentTime ?? 0;
+    const monNow = monitorContextRef.current?.currentTime ?? 0;
+    const rampTau = 0.015;
+
+    if (nodes.audInstGain) {
+      nodes.audInstGain.gain.setTargetAtTime(
+        songConfig.routeBackingToAudience ? songConfig.instrumentalVolume : 0,
+        audNow,
+        rampTau
+      );
+    }
+    if (nodes.monInstGain) {
+      nodes.monInstGain.gain.setTargetAtTime(
+        songConfig.routeBackingToMonitor ? songConfig.instrumentalVolume : 0,
+        monNow,
+        rampTau
+      );
+    }
+    if (nodes.audVocGain) {
+      nodes.audVocGain.gain.setTargetAtTime(
+        songConfig.routeVocalToAudience ? songConfig.vocalVolume : 0,
+        audNow,
+        rampTau
+      );
+    }
+    if (nodes.monVocGain) {
+      nodes.monVocGain.gain.setTargetAtTime(
+        songConfig.routeVocalToMonitor ? songConfig.vocalVolume : 0,
+        monNow,
+        rampTau
+      );
+    }
 
     if (nodes.stNodeAudInst) nodes.stNodeAudInst.pitchSemitones.value = songConfig.instrumentalPitch;
     if (nodes.stNodeMonInst) nodes.stNodeMonInst.pitchSemitones.value = songConfig.instrumentalPitch;
@@ -71,8 +99,14 @@ export const useAudioEngine = (
     songConfig.vocalVolume,
     songConfig.instrumentalPitch,
     songConfig.vocalPitch,
+    songConfig.routeBackingToAudience,
+    songConfig.routeBackingToMonitor,
+    songConfig.routeVocalToAudience,
+    songConfig.routeVocalToMonitor,
     playbackNodesRef,
-    playingRef
+    playingRef,
+    audienceContextRef,
+    monitorContextRef
   ]);
 
   // Restart mic input live when the user switches microphone device or enables mic routing while playing
@@ -113,28 +147,24 @@ export const useAudioEngine = (
   const handleUpdateMicParams = useCallback(
     (nextConfig?: GlobalConfig) => {
       const cfg = nextConfig ?? globalConfigRef.current;
-      const micWanted = Boolean(cfg.routeMicToAudience || cfg.routeMicToMonitor);
-      if (playingRef.current) {
-        if (
-          micWanted &&
-          !micStreamRef.current &&
-          cfg.microphoneDevice &&
-          audienceContextRef.current &&
-          monitorContextRef.current &&
-          audienceContextRef.current.state !== 'closed' &&
-          monitorContextRef.current.state !== 'closed'
-        ) {
-          startMicInput(audienceContextRef.current, monitorContextRef.current, cfg);
-          return;
-        }
-        if (!micWanted && micStreamRef.current) {
-          stopMicInput();
-          return;
-        }
+      // If mic wasn't started yet (e.g., microphoneDevice was selected mid-song), start it once
+      if (
+        playingRef.current &&
+        !micStreamRef.current &&
+        cfg.microphoneDevice &&
+        (cfg.routeMicToAudience || cfg.routeMicToMonitor) &&
+        audienceContextRef.current &&
+        monitorContextRef.current &&
+        audienceContextRef.current.state !== 'closed' &&
+        monitorContextRef.current.state !== 'closed'
+      ) {
+        startMicInput(audienceContextRef.current, monitorContextRef.current, cfg);
+        return;
       }
+      // Keep mic stream alive when toggling routing checkboxes so mute/unmute is an instant 15ms fade
       updateMicParams(cfg);
     },
-    [updateMicParams, startMicInput, stopMicInput, micStreamRef, playingRef, audienceContextRef, monitorContextRef]
+    [updateMicParams, startMicInput, micStreamRef, playingRef, audienceContextRef, monitorContextRef]
   );
 
   return {

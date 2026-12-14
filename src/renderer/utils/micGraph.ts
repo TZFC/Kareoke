@@ -27,12 +27,14 @@ export interface MicBranchNodes {
   reverb: Tone.Freeverb;
   reverbGain: GainNode;
   compressor: DynamicsCompressorNode;
+  routeGain: GainNode;
 }
 
 export function createMicBranch(
   ctx: AudioContext,
   stream: MediaStream,
-  gConfig: GlobalConfig
+  gConfig: GlobalConfig,
+  initiallyRouted: boolean
 ): MicBranchNodes {
   const source = ctx.createMediaStreamSource(stream);
 
@@ -75,6 +77,9 @@ export function createMicBranch(
   compressor.attack.value = 0.005;
   compressor.release.value = 0.25;
 
+  const routeGain = ctx.createGain();
+  routeGain.gain.value = initiallyRouted ? 1 : 0;
+
   return {
     ctx,
     source,
@@ -85,7 +90,8 @@ export function createMicBranch(
     preDelay,
     reverb,
     reverbGain,
-    compressor
+    compressor,
+    routeGain
   };
 }
 
@@ -111,12 +117,12 @@ export function disconnectMicBranch(branch: MicBranchNodes) {
   try { branch.reverb.disconnect(); } catch {}
   try { branch.reverbGain.disconnect(); } catch {}
   try { branch.compressor.disconnect(); } catch {}
+  try { branch.routeGain.disconnect(); } catch {}
 }
 
 export function connectMicBranch(
   branch: MicBranchNodes,
-  gConfig: GlobalConfig,
-  routeToDestination: boolean
+  gConfig: GlobalConfig
 ) {
   disconnectMicBranch(branch);
 
@@ -135,25 +141,25 @@ export function connectMicBranch(
   }
   current.connect(branch.gain);
 
-  if (routeToDestination) {
-    branch.gain.connect(branch.compressor);
-    if (gConfig.micReverb > 0) {
-      branch.gain.connect(branch.preDelay);
-      // Use Tone.connect so native DelayNode connects cleanly into Tone.Freeverb's internal input
-      Tone.connect(branch.preDelay, branch.reverb);
-      Tone.connect(branch.reverb, branch.reverbGain);
-      branch.reverbGain.connect(branch.compressor);
-    }
-    branch.compressor.connect(branch.ctx.destination);
+  // Always keep output chain connected through routeGain so toggling mic routing fades smoothly without clicks
+  branch.gain.connect(branch.compressor);
+  if (gConfig.micReverb > 0) {
+    branch.gain.connect(branch.preDelay);
+    Tone.connect(branch.preDelay, branch.reverb);
+    Tone.connect(branch.reverb, branch.reverbGain);
+    branch.reverbGain.connect(branch.compressor);
   }
+  branch.compressor.connect(branch.routeGain);
+  branch.routeGain.connect(branch.ctx.destination);
 }
 
-export function updateMicBranchParams(branch: MicBranchNodes, gConfig: GlobalConfig) {
+export function updateMicBranchParams(branch: MicBranchNodes, gConfig: GlobalConfig, routed: boolean) {
   const now = branch.ctx.currentTime;
   branch.gain.gain.setTargetAtTime(gConfig.micVolume, now, 0.01);
   branch.bassFilter.gain.setTargetAtTime(gConfig.micBass, now, 0.01);
   branch.trebleFilter.gain.setTargetAtTime(gConfig.micTreble, now, 0.01);
   branch.reverbGain.gain.setTargetAtTime(gConfig.micReverb, now, 0.01);
+  branch.routeGain.gain.setTargetAtTime(routed ? 1 : 0, now, 0.015);
   branch.reverb.roomSize.value = gConfig.micRoomSize ?? 0.8;
   branch.reverb.dampening = gConfig.micDampening ?? 3000;
   branch.pitchShift.wet.value = gConfig.micAutoTune ? 1 : 0;
