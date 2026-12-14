@@ -10,6 +10,7 @@ interface PlaybackControlsProps {
   hasVideo: boolean;
   currentTimeRef: React.MutableRefObject<number>;
   duration: number;
+  seekVersion: number;
   offsetMs: number;
   videoOffsetMs: number;
   startPlayback: () => void;
@@ -24,6 +25,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   hasVideo,
   currentTimeRef,
   duration,
+  seekVersion,
   offsetMs,
   videoOffsetMs,
   startPlayback,
@@ -48,9 +50,8 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     return ratio * duration;
   };
 
-  React.useEffect(() => {
-    const updateLoop = () => {
-      const current = currentTimeRef.current;
+  const paintPlayhead = React.useCallback(
+    (current: number) => {
       const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
       if (progressRef.current) {
         progressRef.current.style.width = `${pct}%`;
@@ -61,13 +62,27 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       if (timeTextRef.current) {
         timeTextRef.current.innerText = `${formatTime(current)} / ${selectedSongDuration}`;
       }
+    },
+    [duration, selectedSongDuration]
+  );
+
+  // Paint immediately on seek/load/pause, and only run 60fps rAF loop while playing
+  React.useEffect(() => {
+    paintPlayhead(currentTimeRef.current);
+    if (!playing) return;
+
+    const updateLoop = () => {
+      paintPlayhead(currentTimeRef.current);
       animationFrameRef.current = requestAnimationFrame(updateLoop);
     };
     animationFrameRef.current = requestAnimationFrame(updateLoop);
     return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      if (animationFrameRef.current !== null) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
     };
-  }, [duration, selectedSongDuration, currentTimeRef]);
+  }, [playing, seekVersion, paintPlayhead, currentTimeRef]);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const targetTime = calcTimeFromClientX(event.clientX);
@@ -75,6 +90,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     draggingRef.current = true;
     event.currentTarget.setPointerCapture(event.pointerId);
     currentTimeRef.current = targetTime;
+    paintPlayhead(targetTime);
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -82,6 +98,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     const targetTime = calcTimeFromClientX(event.clientX);
     if (targetTime !== null) {
       currentTimeRef.current = targetTime;
+      paintPlayhead(targetTime);
     }
   };
 
@@ -98,111 +115,114 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   };
 
   return (
-    <div className="timeline">
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span>{t(locale, 'timelineHint')}</span>
-        <span ref={timeTextRef}>0:00 / {selectedSongDuration}</span>
-      </div>
-      <div
-        ref={barRef}
-        className="timeline-bar"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-      >
-        <div
-          ref={progressRef}
-          className="timeline-progress"
-          style={{ width: '0%', pointerEvents: 'none' }}
-        />
-        <div
-          ref={playheadRef}
-          className="playhead"
-          style={{ left: '0%', pointerEvents: 'none' }}
-        />
-      </div>
-      <div style={{ display: 'flex', gap: '10px', marginTop: 10 }}>
-        <button onClick={() => (playing ? pausePlayback() : startPlayback())}>
+    <div className="panel transport-panel">
+      <div className="transport-main-row">
+        <button
+          className="transport-play-btn"
+          onClick={() => (playing ? pausePlayback() : startPlayback())}
+        >
           {playing ? t(locale, 'pause') : t(locale, 'play')}
         </button>
-        <button onClick={() => seekTo(0)}>{t(locale, 'reset')}</button>
+        <button className="transport-reset-btn" onClick={() => seekTo(0)}>
+          {t(locale, 'reset')}
+        </button>
+
+        <div
+          ref={barRef}
+          className="timeline-bar"
+          title={t(locale, 'timelineHint')}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        >
+          <div
+            ref={progressRef}
+            className="timeline-progress"
+            style={{ width: '0%', pointerEvents: 'none' }}
+          />
+          <div
+            ref={playheadRef}
+            className="playhead"
+            style={{ left: '0%', pointerEvents: 'none' }}
+          />
+        </div>
+
+        <span ref={timeTextRef} className="transport-time">
+          0:00 / {selectedSongDuration}
+        </span>
       </div>
 
-      {/* Vocal Guide Lead Offset (compensates for reactive singing delay) */}
-      <label className="range-label" style={{ marginTop: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-          <span>
-            {t(locale, 'offsetMs')}:{' '}
-            <EditableNumber
-              value={offsetMs}
-              onChange={(val) => updateConfig({ offsetMs: Math.round(val) })}
-              toFixed={0}
-              suffix=" ms"
-              min={-1000}
-              max={0}
-            />
-            {offsetMs < 0 ? ` (${t(locale, 'early')})` : ` (${t(locale, 'inSync')})`}
-          </span>
-          <button
-            onClick={() => updateConfig({ offsetMs: 0 })}
-            style={{ fontSize: '0.75rem', padding: '2px 6px', opacity: 0.8 }}
-          >
-            {t(locale, 'reset')}
-          </button>
-        </div>
-        <span style={{ fontSize: '0.74rem', opacity: 0.72, lineHeight: 1.35 }}>
-          {t(locale, 'offsetHint')}
-        </span>
-        <input
-          type="range"
-          min="-1000"
-          max="0"
-          step="10"
-          value={offsetMs}
-          onChange={(e) => updateConfig({ offsetMs: Number(e.target.value) })}
-        />
-      </label>
-
-      {/* Video Lead Offset (pulls video ahead so burned-in MV lyrics show early) */}
-      {hasVideo && (
-        <label className="range-label" style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+      <div className={`transport-offsets-row ${hasVideo ? 'has-video' : ''}`}>
+        {/* Vocal Guide Lead Offset (compensates for reactive singing delay) */}
+        <label className="compact-offset-control" title={t(locale, 'offsetHint')}>
+          <div className="compact-offset-header">
             <span>
-              {t(locale, 'videoOffsetMs')}:{' '}
+              {t(locale, 'offsetMs')}:{' '}
               <EditableNumber
-                value={videoOffsetMs}
-                onChange={(val) => updateConfig({ videoOffsetMs: Math.round(val) })}
+                value={offsetMs}
+                onChange={(val) => updateConfig({ offsetMs: Math.round(val) })}
                 toFixed={0}
                 suffix=" ms"
                 min={-1000}
-                max={3000}
+                max={0}
               />
-              {videoOffsetMs > 0
-                ? ` (${t(locale, 'videoAhead')})`
-                : videoOffsetMs < 0
-                  ? ` (${t(locale, 'videoBehind')})`
-                  : ` (${t(locale, 'inSync')})`}
+              {offsetMs < 0 ? ` (${t(locale, 'early')})` : ` (${t(locale, 'inSync')})`}
             </span>
             <button
-              onClick={() => updateConfig({ videoOffsetMs: 0 })}
-              style={{ fontSize: '0.75rem', padding: '2px 6px', opacity: 0.8 }}
+              className="btn-tiny"
+              onClick={() => updateConfig({ offsetMs: 0 })}
             >
               {t(locale, 'reset')}
             </button>
           </div>
-          <span style={{ fontSize: '0.74rem', opacity: 0.72, lineHeight: 1.35 }}>
-            {t(locale, 'videoOffsetHint')}
-          </span>
           <input
             type="range"
             min="-1000"
-            max="3000"
-            step="50"
-            value={videoOffsetMs}
-            onChange={(e) => updateConfig({ videoOffsetMs: Number(e.target.value) })}
+            max="0"
+            step="10"
+            value={offsetMs}
+            onChange={(e) => updateConfig({ offsetMs: Number(e.target.value) })}
           />
         </label>
-      )}
+
+        {/* Video Lead Offset (pulls video ahead so burned-in MV lyrics show early) */}
+        {hasVideo && (
+          <label className="compact-offset-control" title={t(locale, 'videoOffsetHint')}>
+            <div className="compact-offset-header">
+              <span>
+                {t(locale, 'videoOffsetMs')}:{' '}
+                <EditableNumber
+                  value={videoOffsetMs}
+                  onChange={(val) => updateConfig({ videoOffsetMs: Math.round(val) })}
+                  toFixed={0}
+                  suffix=" ms"
+                  min={-1000}
+                  max={3000}
+                />
+                {videoOffsetMs > 0
+                  ? ` (${t(locale, 'videoAhead')})`
+                  : videoOffsetMs < 0
+                    ? ` (${t(locale, 'videoBehind')})`
+                    : ` (${t(locale, 'inSync')})`}
+              </span>
+              <button
+                className="btn-tiny"
+                onClick={() => updateConfig({ videoOffsetMs: 0 })}
+              >
+                {t(locale, 'reset')}
+              </button>
+            </div>
+            <input
+              type="range"
+              min="-1000"
+              max="3000"
+              step="50"
+              value={videoOffsetMs}
+              onChange={(e) => updateConfig({ videoOffsetMs: Number(e.target.value) })}
+            />
+          </label>
+        )}
+      </div>
     </div>
   );
 };

@@ -18,6 +18,7 @@ declare global {
     checkForUpdates(): Promise<any>;
     installUpdate(): Promise<void>;
     onUpdateStatus(callback: (event: any, data: any) => void): () => void;
+    getPathForFile(file: File): string;
     log(level: string, message: string): void;
   }
 

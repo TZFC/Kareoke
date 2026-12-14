@@ -1,6 +1,9 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { GlobalConfig, SongConfig, SongItem } from '../types';
+import { MicMixerPanel } from './MicMixerPanel';
+
+export type RightPanelTab = 'lyrics' | 'mic' | 'notes';
 
 interface LyricsNotesPanelProps {
   locale: string;
@@ -12,10 +15,11 @@ interface LyricsNotesPanelProps {
   updateConfig: (changes: Partial<SongConfig>) => void;
   setStatusMessage: (msg: string) => void;
   isGeneratingLrc: boolean;
-  activeTab: 'lyrics' | 'notes';
-  setActiveTab: (tab: 'lyrics' | 'notes') => void;
+  activeTab: RightPanelTab;
+  setActiveTab: (tab: RightPanelTab) => void;
   currentTimeRef: React.MutableRefObject<number>;
   duration: number;
+  seekVersion: number;
 }
 
 export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
@@ -31,7 +35,8 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
   activeTab,
   setActiveTab,
   currentTimeRef,
-  duration
+  duration,
+  seekVersion
 }) => {
   const lrcTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
@@ -67,14 +72,9 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
   useEffect(() => {
     lastScrolledTimeRef.current = -1;
 
-    const updateLoop = () => {
+    const applyScroll = () => {
       const current = currentTimeRef.current;
-
-      if (
-        songConfig.autoScroll &&
-        duration > 0 &&
-        (playing || current !== lastScrolledTimeRef.current)
-      ) {
+      if (songConfig.autoScroll && duration > 0 && current !== lastScrolledTimeRef.current) {
         const ratio = Math.max(0, Math.min(1, current / duration));
         if (activeTab === 'notes' && noteRef.current) {
           const tot = noteRef.current.scrollHeight - noteRef.current.clientHeight;
@@ -85,43 +85,54 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
         }
         lastScrolledTimeRef.current = current;
       }
+    };
 
+    applyScroll();
+    if (!playing || !songConfig.autoScroll) return;
+
+    const updateLoop = () => {
+      applyScroll();
       animationFrameRef.current = requestAnimationFrame(updateLoop);
     };
 
     animationFrameRef.current = requestAnimationFrame(updateLoop);
     return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      if (animationFrameRef.current !== null) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
     };
-  }, [playing, songConfig.autoScroll, duration, activeTab, lyricsLocked, currentTimeRef]);
+  }, [playing, songConfig.autoScroll, duration, activeTab, lyricsLocked, seekVersion, currentTimeRef]);
 
   return (
     <>
-      <div style={{ display: 'flex', gap: 10, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+      <div className="right-tabs-bar">
         <button
-          style={{
-            flex: 1,
-            background: activeTab === 'lyrics' ? 'var(--accent)' : 'transparent',
-            borderColor: activeTab === 'lyrics' ? 'var(--accent)' : 'var(--border)'
-          }}
+          className={`right-tab-btn ${activeTab === 'lyrics' ? 'active' : ''}`}
           onClick={() => setActiveTab('lyrics')}
         >
           {t(locale, 'lyricsTab')}
         </button>
         <button
-          style={{
-            flex: 1,
-            background: activeTab === 'notes' ? 'var(--accent)' : 'transparent',
-            borderColor: activeTab === 'notes' ? 'var(--accent)' : 'var(--border)'
-          }}
+          className={`right-tab-btn ${activeTab === 'mic' ? 'active' : ''}`}
+          onClick={() => setActiveTab('mic')}
+        >
+          {t(locale, 'micTab')}
+        </button>
+        <button
+          className={`right-tab-btn ${activeTab === 'notes' ? 'active' : ''}`}
           onClick={() => setActiveTab('notes')}
         >
           {t(locale, 'notesTab')}
         </button>
       </div>
 
-      {activeTab === 'lyrics' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
+      {activeTab === 'mic' ? (
+        <div className="right-tab-scroll">
+          <MicMixerPanel locale={locale} globalConfig={globalConfig} saveGlobal={saveGlobal} />
+        </div>
+      ) : activeTab === 'lyrics' ? (
+        <div className="right-tab-fill">
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <select
               title={t(locale, 'whisperModel')}
@@ -138,7 +149,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
               title={t(locale, 'lrcLanguage')}
               value={globalConfig.lrcLanguage || 'auto'}
               onChange={(e) => saveGlobal({ ...globalConfig, lrcLanguage: e.target.value })}
-              style={{ minWidth: 78, fontSize: '0.8rem', padding: '4px 6px' }}
+              style={{ minWidth: 74, fontSize: '0.8rem', padding: '4px 6px' }}
             >
               <option value="auto">{t(locale, 'langAuto')}</option>
               <option value="zh">中文</option>
@@ -149,7 +160,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
             <button
               onClick={handleGenerateLrc}
               disabled={!selectedSong || busy}
-              style={{ fontSize: '0.8rem', padding: '4px 10px', opacity: !selectedSong || busy ? 0.5 : 1 }}
+              style={{ fontSize: '0.78rem', padding: '4px 9px', opacity: !selectedSong || busy ? 0.5 : 1 }}
             >
               {busy ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
             </button>
@@ -157,8 +168,8 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
               onClick={() => setLyricsLocked((prev) => !prev)}
               title={lyricsLocked ? t(locale, 'unlockToEdit') : t(locale, 'editLocked')}
               style={{
-                fontSize: '0.8rem',
-                padding: '4px 10px',
+                fontSize: '0.78rem',
+                padding: '4px 9px',
                 background: lyricsLocked ? 'rgba(255,255,255,0.06)' : 'rgba(16, 185, 129, 0.22)',
                 borderColor: lyricsLocked ? 'var(--border)' : 'rgba(16, 185, 129, 0.55)',
                 color: lyricsLocked ? 'var(--muted)' : '#34d399'
@@ -174,42 +185,43 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
             value={songConfig.lrcText || ''}
             onChange={(e) => updateConfig({ lrcText: e.target.value })}
             placeholder={lyricsLocked ? t(locale, 'unlockToEdit') : t(locale, 'lrcPlaceholder')}
+            className="studio-textarea"
             style={{
-              flex: 1,
-              minHeight: 280,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-              fontSize: '0.85rem',
-              lineHeight: 1.55,
               opacity: lyricsLocked ? 0.82 : 1,
               cursor: lyricsLocked ? 'default' : 'text',
               borderColor: lyricsLocked ? 'var(--border)' : 'rgba(16, 185, 129, 0.5)'
             }}
           />
+
+          <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
+            <input
+              type="checkbox"
+              checked={songConfig.autoScroll}
+              onChange={(e) => updateConfig({ autoScroll: e.target.checked })}
+            />
+            <span>{t(locale, 'autoScroll')}</span>
+          </label>
         </div>
       ) : (
-        <textarea
-          ref={noteRef}
-          value={songConfig.notes}
-          onChange={(event) => updateConfig({ notes: event.target.value })}
-          placeholder={t(locale, 'notesPlaceholder')}
-          style={{
-            flex: 1,
-            minHeight: 320,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-            fontSize: '0.84rem',
-            lineHeight: 1.55
-          }}
-        />
-      )}
+        <div className="right-tab-fill">
+          <textarea
+            ref={noteRef}
+            value={songConfig.notes}
+            onChange={(event) => updateConfig({ notes: event.target.value })}
+            placeholder={t(locale, 'notesPlaceholder')}
+            className="studio-textarea"
+          />
 
-      <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
-        <input
-          type="checkbox"
-          checked={songConfig.autoScroll}
-          onChange={(e) => updateConfig({ autoScroll: e.target.checked })}
-        />
-        {t(locale, 'autoScroll')}
-      </label>
+          <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
+            <input
+              type="checkbox"
+              checked={songConfig.autoScroll}
+              onChange={(e) => updateConfig({ autoScroll: e.target.checked })}
+            />
+            <span>{t(locale, 'autoScroll')}</span>
+          </label>
+        </div>
+      )}
     </>
   );
 };

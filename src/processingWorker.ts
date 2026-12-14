@@ -127,14 +127,13 @@ async function handleImportJob(job: ImportJobPayload) {
       workerLog.warn(`Traditional LRC lookup skipped: ${e.message}`);
     }
 
-    if (job.hasVideo && !job.isNativeVideo) {
-      emitProgress('separation', 4, 'Preparing browser-compatible video...');
-      try {
-        await transcodeBrowserVideo(job.targetPath, transcodedVideoPath);
-      } catch (e: any) {
-        workerLog.warn(`Video transcode failed, falling back to original file: ${e.message}`);
-      }
-    }
+    // Run non-native video transcoding concurrently with audio extraction + Demucs separation
+    const videoTranscodePromise: Promise<void> =
+      job.hasVideo && !job.isNativeVideo
+        ? transcodeBrowserVideo(job.targetPath, transcodedVideoPath).catch((e: any) => {
+            workerLog.warn(`Video transcode failed, falling back to original file: ${e.message}`);
+          })
+        : Promise.resolve();
 
     emitProgress('separation', 6, 'Extracting audio...');
     await new Promise<void>((resolve, reject) => {
@@ -161,6 +160,9 @@ async function handleImportJob(job: ImportJobPayload) {
       },
       workerLog
     );
+
+    // Ensure background video transcode finished before marking import ready
+    await videoTranscodePromise;
 
     // Checkpoint 2: Lyrics (Whisper on isolated vocal stem) mapped to 72% -> 94%
     let lrcWarning: string | undefined;

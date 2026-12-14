@@ -6,13 +6,12 @@ import { useAudioEngine } from './hooks/useAudioEngine';
 import { useSongLibrary } from './hooks/useSongLibrary';
 import { useConfigSync } from './hooks/useConfigSync';
 
-// Components
 import { DeviceSelector } from './components/DeviceSelector';
+import { RoutingMatrix } from './components/RoutingMatrix';
 import { SongSelector } from './components/SongSelector';
 import { PlaybackControls } from './components/PlaybackControls';
 import { MixerPanel } from './components/MixerPanel';
-import { MicMixerPanel } from './components/MicMixerPanel';
-import { LyricsNotesPanel } from './components/LyricsNotesPanel';
+import { LyricsNotesPanel, RightPanelTab } from './components/LyricsNotesPanel';
 import { KaraokeStage } from './components/KaraokeStage';
 import { UpdateButton } from './components/UpdateButton';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -57,7 +56,8 @@ function App() {
   const [processingJob, setProcessingJob] = useState<ProcessingJobState | null>(null);
   const [statusMessage, setStatusMessage] = useState(t('en-US', 'statusReady'));
   const { devices, initializeDevices } = useAudioDevices();
-  const [activeTab, setActiveTab] = useState<'lyrics' | 'notes'>('lyrics');
+  const [activeTab, setActiveTab] = useState<RightPanelTab>('lyrics');
+  const [showDevicesModal, setShowDevicesModal] = useState(false);
   const jobClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Refs bridging hooks cleanly without declaration-order or stale-closure bugs
@@ -65,8 +65,7 @@ function App() {
   const clearBuffersRef = useRef<() => void>(() => {});
   const updateMicParamsRef = useRef<(config?: GlobalConfig) => void>(() => {});
   const playingRef = useRef(false);
-  const seekToRef = useRef<(time: number) => void>(() => {});
-  const currentTimeBridgeRef = useRef<React.MutableRefObject<number>>({ current: 0 });
+  const rescheduleSourcesRef = useRef<() => void>(() => {});
 
   const handleSetSongConfig = useCallback((config: SongConfig) => {
     setSongConfigRef.current(config);
@@ -81,16 +80,15 @@ function App() {
   }, []);
 
   const handleSongConfigChanged = useCallback((changes: Partial<SongConfig>) => {
-    // Only timing offset requires rescheduling sources; routing matrix toggles crossfade live with zero hiccup
+    // Reschedule only stem sources on timing offset change (keeps mic uninterrupted)
     if (playingRef.current && changes.offsetMs !== undefined) {
-      window.electronAPI.log('info', 'Live playback offset changed. Rescheduling audio sources.');
+      window.electronAPI.log('info', 'Live playback offset changed. Rescheduling stem sources.');
       queueMicrotask(() => {
-        seekToRef.current(currentTimeBridgeRef.current.current);
+        rescheduleSourcesRef.current();
       });
     }
   }, []);
 
-  // Hook 1: Song Library Management
   const {
     songs,
     setSongs,
@@ -110,7 +108,6 @@ function App() {
     handleSelectedSongDeleted
   );
 
-  // Hook 2: Config Syncing
   const {
     globalConfig,
     songConfig,
@@ -129,14 +126,15 @@ function App() {
   );
   setSongConfigRef.current = setSongConfig;
 
-  // Hook 3: Audio Engine
   const {
     playing,
     currentTimeRef,
     duration,
+    seekVersion,
     startPlayback,
     pausePlayback,
     seekTo,
+    rescheduleSourcesOnly,
     loadBuffers,
     clearBuffers,
     updateMicParams
@@ -145,22 +143,45 @@ function App() {
   clearBuffersRef.current = clearBuffers;
   updateMicParamsRef.current = updateMicParams;
   playingRef.current = playing;
-  seekToRef.current = seekTo;
-  currentTimeBridgeRef.current = currentTimeRef;
+  rescheduleSourcesRef.current = rescheduleSourcesOnly;
 
+  // Show full scrollable song library (filtered by search term when typed)
   const searchResults = useMemo(() => {
-    if (!searchTerm.trim()) return songs.slice(0, 5);
-    const lower = searchTerm.toLowerCase();
-    return songs
-      .filter((song) => {
-        const display = (song.config?.displayName || song.name).toLowerCase();
-        return display.includes(lower) || song.name.toLowerCase().includes(lower);
-      })
-      .slice(0, 5);
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return songs;
+    return songs.filter((song) => {
+      const display = (song.config?.displayName || song.name).toLowerCase();
+      return display.includes(q) || song.name.toLowerCase().includes(q);
+    });
   }, [searchTerm, songs]);
+
+  const hasDeviceWarning = useMemo(() => {
+    const needsMic = globalConfig.routeMicToAudience || globalConfig.routeMicToMonitor;
+    const needsAud =
+      songConfig.routeBackingToAudience || songConfig.routeVocalToAudience || globalConfig.routeMicToAudience;
+    const needsMon =
+      songConfig.routeBackingToMonitor || songConfig.routeVocalToMonitor || globalConfig.routeMicToMonitor;
+
+    const micOk =
+      !needsMic ||
+      (Boolean(globalConfig.microphoneDevice) &&
+        devices.some((d) => d.kind === 'audioinput' && d.deviceId === globalConfig.microphoneDevice));
+    const audOk =
+      !needsAud ||
+      (Boolean(globalConfig.audienceDevice) &&
+        devices.some((d) => d.kind === 'audiooutput' && d.deviceId === globalConfig.audienceDevice));
+    const monOk =
+      !needsMon ||
+      (Boolean(globalConfig.monitorDevice) &&
+        devices.some((d) => d.kind === 'audiooutput' && d.deviceId === globalConfig.monitorDevice));
+
+    return !micOk || !audOk || !monOk;
+  }, [devices, globalConfig, songConfig]);
 
   const selectedSongNameRef = useRef<string | null>(null);
   selectedSongNameRef.current = selectedSong?.name ?? null;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   useEffect(() => {
     const init = async () => {
@@ -188,7 +209,6 @@ function App() {
             );
           }
         } else {
-          // Refresh library list without disturbing whatever song is currently playing
           refreshSongList();
           setStatusMessage(update.warning ? update.message : t(localeRef.current, 'statusReady'));
         }
@@ -208,9 +228,6 @@ function App() {
     };
   }, [initializeDevices, loadGlobalConfig, refreshSongList]);
 
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
-
   useEffect(() => {
     if (selectedSong) {
       loadBuffers(selectedSong).catch(() => setStatusMessage(t(localeRef.current, 'unableToLoadAudioBuffers')));
@@ -226,64 +243,59 @@ function App() {
   };
 
   return (
-    <>
-      <div className="page-header">
-        <div>
+    <div className="studio-shell">
+      <header className="studio-header">
+        <div className="studio-brand">
           <h1>{t(locale, 'appTitle')}</h1>
-          <p className="subtext">{t(locale, 'feedback')}</p>
+          <span className="status-badge" title={statusMessage}>
+            {statusMessage}
+          </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16 }}>
+
+        <div className="studio-header-actions">
+          <button
+            className={`devices-trigger-btn ${hasDeviceWarning ? 'has-warning' : ''}`}
+            onClick={() => setShowDevicesModal(true)}
+          >
+            {hasDeviceWarning && <span className="warning-dot" />}
+            {t(locale, 'audioDevices')}
+          </button>
+
           <UpdateButton locale={locale} />
-          <div className="language-switcher">
-            <label>{t(locale, 'language')}</label>
-            <select
-              value={locale}
-              onChange={(e) => {
-                const language = e.target.value as Locale;
-                setLocale(language);
-                saveGlobal({ ...globalConfig, language });
-              }}
-            >
-              <option value="en-US">{t(locale, 'english')}</option>
-              <option value="zh-CN">{t(locale, 'chinese')}</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <div className="container">
-        <div className="panel">
-          <SongSelector
-            locale={locale}
-            statusMessage={statusMessage}
-            processingJob={processingJob}
-            dismissProcessingJob={() => setProcessingJob(null)}
-            searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm}
-            searchResults={searchResults}
-            selectedSong={selectedSong}
-            setSelectedSong={setSelectedSong}
-            onDrop={onDrop}
-            onDragOver={onDragOver}
-            handleRenameSong={handleRenameSong}
-            handleDeleteSong={handleDeleteSong}
-          />
 
-          <PlaybackControls
-            locale={locale}
-            playing={playing}
-            hasVideo={Boolean(selectedSong?.hasVideo)}
-            currentTimeRef={currentTimeRef}
-            duration={duration}
-            offsetMs={songConfig.offsetMs}
-            videoOffsetMs={songConfig.videoOffsetMs || 0}
-            startPlayback={startPlayback}
-            pausePlayback={pausePlayback}
-            seekTo={seekTo}
-            updateConfig={updateConfig}
-          />
+          <select
+            className="header-lang-select"
+            aria-label={t(locale, 'language')}
+            value={locale}
+            onChange={(e) => {
+              const language = e.target.value as Locale;
+              setLocale(language);
+              saveGlobal({ ...globalConfig, language });
+            }}
+          >
+            <option value="en-US">{t(locale, 'english')}</option>
+            <option value="zh-CN">{t(locale, 'chinese')}</option>
+          </select>
         </div>
+      </header>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+      <main className="studio-grid">
+        <SongSelector
+          locale={locale}
+          processingJob={processingJob}
+          dismissProcessingJob={() => setProcessingJob(null)}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          searchResults={searchResults}
+          selectedSong={selectedSong}
+          setSelectedSong={setSelectedSong}
+          onDrop={onDrop}
+          onDragOver={onDragOver}
+          handleRenameSong={handleRenameSong}
+          handleDeleteSong={handleDeleteSong}
+        />
+
+        <section className="center-stage-col">
           <KaraokeStage
             locale={locale}
             playing={playing}
@@ -294,25 +306,37 @@ function App() {
             updateConfig={updateConfig}
             currentTimeRef={currentTimeRef}
             duration={duration}
+            seekVersion={seekVersion}
           />
 
-          <DeviceSelector
+          <PlaybackControls
             locale={locale}
-            globalConfig={globalConfig}
-            songConfig={songConfig}
-            devices={devices}
-            saveGlobal={saveGlobal}
+            playing={playing}
+            hasVideo={Boolean(selectedSong?.hasVideo)}
+            currentTimeRef={currentTimeRef}
+            duration={duration}
+            seekVersion={seekVersion}
+            offsetMs={songConfig.offsetMs}
+            videoOffsetMs={songConfig.videoOffsetMs || 0}
+            startPlayback={startPlayback}
+            pausePlayback={pausePlayback}
+            seekTo={seekTo}
             updateConfig={updateConfig}
           />
 
-          <div className="panel">
+          <div className="panel mix-routing-strip">
             <MixerPanel locale={locale} songConfig={songConfig} updateConfig={updateConfig} />
+            <RoutingMatrix
+              locale={locale}
+              globalConfig={globalConfig}
+              songConfig={songConfig}
+              saveGlobal={saveGlobal}
+              updateConfig={updateConfig}
+            />
           </div>
-        </div>
+        </section>
 
-        <div className="panel note-panel" style={{ flexGrow: 1, minHeight: 0 }}>
-          <MicMixerPanel locale={locale} globalConfig={globalConfig} saveGlobal={saveGlobal} />
-
+        <aside className="panel right-studio-panel">
           <LyricsNotesPanel
             locale={locale}
             playing={playing}
@@ -333,17 +357,21 @@ function App() {
             setActiveTab={setActiveTab}
             currentTimeRef={currentTimeRef}
             duration={duration}
+            seekVersion={seekVersion}
           />
+        </aside>
+      </main>
 
-          <div className="footer">
-            <span>{t(locale, 'feedback')}</span>
-            <span>
-              {selectedSong ? selectedSong.config?.displayName || selectedSong.name : t(locale, 'noSongs')}
-            </span>
-          </div>
-        </div>
-      </div>
-    </>
+      {showDevicesModal && (
+        <DeviceSelector
+          locale={locale}
+          globalConfig={globalConfig}
+          devices={devices}
+          saveGlobal={saveGlobal}
+          onClose={() => setShowDevicesModal(false)}
+        />
+      )}
+    </div>
   );
 }
 

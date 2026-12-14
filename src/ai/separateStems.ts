@@ -2,6 +2,44 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import { importESMFromNodeModules, resolveNodeModuleFile } from './esmLoader';
 
+let cachedDemucsPromise: Promise<any> | null = null;
+
+async function getDemucsModel(log: any): Promise<any> {
+  if (cachedDemucsPromise) return cachedDemucsPromise;
+
+  cachedDemucsPromise = (async () => {
+    const { ONNXHTDemucs } = await importESMFromNodeModules('demucs/dist/onnx-htdemucs.js');
+    const actualModelPath = resolveNodeModuleFile('demucs/htdemucs.onnx');
+
+    // On Windows, prefer DirectML GPU execution (~3x faster than CPU) with automatic CPU fallback
+    if (process.platform === 'win32') {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const ort = require(resolveNodeModuleFile('onnxruntime-node/dist/index.js'));
+        const session = await ort.InferenceSession.create(actualModelPath, {
+          executionProviders: ['dml', 'cpu']
+        });
+        const instance = new ONNXHTDemucs();
+        instance.session = session;
+        instance.inputNames = session.inputNames;
+        instance.outputNames = session.outputNames;
+        log.info('Demucs initialized with DirectML GPU acceleration.');
+        return instance;
+      } catch (err: any) {
+        log.warn(`Demucs DirectML init failed, falling back to CPU: ${err?.message || err}`);
+      }
+    }
+
+    log.info('Demucs initialized on CPU.');
+    return ONNXHTDemucs.init(actualModelPath);
+  })().catch((err) => {
+    cachedDemucsPromise = null;
+    throw err;
+  });
+
+  return cachedDemucsPromise;
+}
+
 export async function separateStems(
   tempWavPath: string,
   targetName: string,
@@ -10,22 +48,18 @@ export async function separateStems(
   sendProgress: (percent: number, message: string) => void,
   log: any
 ): Promise<{ finalVocalPath: string; finalInstPath: string }> {
-  const { ONNXHTDemucs } = await importESMFromNodeModules('demucs/dist/onnx-htdemucs.js');
   const { separateTracks } = await importESMFromNodeModules('demucs/dist/apply.js');
   const { wavToSamples, samplesToWav } = await importESMFromNodeModules('demucs/dist/wav-utils.js');
 
   sendProgress(15, 'Loading Demucs AI model...');
-  const actualModelPath = resolveNodeModuleFile('demucs/htdemucs.onnx');
-
-  // Pass file path directly to onnxruntime-node (avoids duplicating 174MB in JS heap)
-  const model = await ONNXHTDemucs.init(actualModelPath);
+  const model = await getDemucsModel(log);
 
   sendProgress(25, 'Loading audio into memory...');
   const wavBuffer = await fs.readFile(tempWavPath);
   const rawAudio = wavToSamples(wavBuffer);
 
   log.info(`Starting stem separation for ${targetName}...`);
-  sendProgress(30, 'Running AI separation (this will take a while)...');
+  sendProgress(30, 'Running AI separation...');
 
   const separated = await separateTracks(model, rawAudio, (step: number, total: number) => {
     const ratio = total > 0 ? step / total : 0;
@@ -40,7 +74,6 @@ export async function separateStems(
   await fs.writeFile(finalVocalPath, vocalWav);
 
   sendProgress(91, 'Mixing backing track...');
-  // Sum drums, bass, and other
   const drums = separated['drums'].channelData;
   const bass = separated['bass'].channelData;
   const other = separated['other'].channelData;

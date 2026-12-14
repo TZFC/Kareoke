@@ -127,15 +127,23 @@ async function getWhisperBundle(
   return createdPromise;
 }
 
+interface SegmentProbeResult {
+  noSpeechProb: number;
+  detectedLang: string;
+  inputFeatures?: any;
+  encoderOutputs?: any;
+}
+
 /**
- * Runs a single-step decoder probe on a vocal segment to extract both:
- * 1. Whisper's native `<|nocaptions|>` (`no_speech_prob`) probability (catches humming/music bleed), and
- * 2. Whisper's top predicted language token (enables true song-level language auto-detection).
+ * Runs a single-step decoder probe on a vocal segment to extract:
+ * 1. Whisper's native `<|nocaptions|>` (`no_speech_prob`) probability,
+ * 2. Top predicted language token, and
+ * 3. Reusable `encoderOutputs` so transcription skips running the heavy Whisper encoder a second time.
  */
 async function probeSegmentSpeechAndLang(
   bundle: CachedWhisperBundle,
   audio: Float32Array
-): Promise<{ noSpeechProb: number; detectedLang: string }> {
+): Promise<SegmentProbeResult> {
   try {
     const { transcriber, Tensor } = bundle;
     const genCfg = transcriber.model?.generation_config;
@@ -178,14 +186,23 @@ async function probeSegmentSpeechAndLang(
       }
     }
 
-    return { noSpeechProb, detectedLang };
+    return {
+      noSpeechProb,
+      detectedLang,
+      inputFeatures: inputs.input_features,
+      encoderOutputs: out.encoder_outputs
+    };
   } catch {
     return { noSpeechProb: 0, detectedLang: 'en' };
   }
 }
 
-async function detectSongLanguage(bundle: CachedWhisperBundle, segments: VocalSegment[]): Promise<string> {
-  // Sample up to 3 most articulated vocal segments (>= 2s preferred) to lock song language reliably
+async function detectSongLanguage(
+  bundle: CachedWhisperBundle,
+  segments: VocalSegment[],
+  probeCache: Map<VocalSegment, SegmentProbeResult>
+): Promise<string> {
+  // Sample up to 3 most articulated vocal segments and cache their probes + encoder outputs
   const ranked = [...segments]
     .sort((a, b) => {
       const durScoreA = Math.min(8, a.endSec - a.startSec) * (1 + a.articulationScore);
@@ -196,12 +213,10 @@ async function detectSongLanguage(bundle: CachedWhisperBundle, segments: VocalSe
 
   const votes = new Map<string, number>();
   for (const seg of ranked) {
-    const { noSpeechProb, detectedLang } = await probeSegmentSpeechAndLang(
-      bundle,
-      Float32Array.from(seg.samples)
-    );
-    if (noSpeechProb < 0.7) {
-      votes.set(detectedLang, (votes.get(detectedLang) || 0) + 1);
+    const probe = await probeSegmentSpeechAndLang(bundle, Float32Array.from(seg.samples));
+    probeCache.set(seg, probe);
+    if (probe.noSpeechProb < 0.7) {
+      votes.set(probe.detectedLang, (votes.get(probe.detectedLang) || 0) + 1);
     }
   }
 
@@ -216,13 +231,57 @@ async function detectSongLanguage(bundle: CachedWhisperBundle, segments: VocalSe
   return bestLang;
 }
 
+async function transcribeWithCachedEncoder(
+  bundle: CachedWhisperBundle,
+  segmentAudio: Float32Array,
+  probe: SegmentProbeResult,
+  language: string
+): Promise<any> {
+  const { transcriber } = bundle;
+  const genOptions = {
+    language,
+    task: 'transcribe',
+    return_timestamps: true,
+    condition_on_previous_text: false,
+    no_repeat_ngram_size: 4,
+    repetition_penalty: 1.1
+  };
+
+  // Fast path: reuse encoder_outputs already computed during the <|nocaptions|> probe (skips 2nd encoder pass)
+  if (
+    probe.inputFeatures &&
+    probe.encoderOutputs &&
+    typeof transcriber.model?.generate === 'function' &&
+    typeof transcriber.tokenizer?._decode_asr === 'function'
+  ) {
+    try {
+      const feConfig = transcriber.processor.feature_extractor.config;
+      const samplingRate = feConfig.sampling_rate || 16000;
+      const hopLength = feConfig.hop_length || 160;
+      const timePrecision = feConfig.chunk_length / transcriber.model.config.max_source_positions;
+
+      const data = await transcriber.model.generate({
+        inputs: probe.inputFeatures,
+        encoder_outputs: probe.encoderOutputs,
+        num_frames: Math.floor(segmentAudio.length / hopLength),
+        ...genOptions
+      });
+      const tokens = data[0].tolist();
+      const [fullText, optional] = transcriber.tokenizer._decode_asr(
+        [{ tokens, stride: [segmentAudio.length / samplingRate, 0, 0], is_last: true }],
+        { time_precision: timePrecision, return_timestamps: true, force_full_sequences: false }
+      );
+      return { text: fullText, ...optional };
+    } catch {
+      // Fall back to standard pipeline call if internal API differs
+    }
+  }
+
+  return transcriber(segmentAudio, genOptions);
+}
+
 /**
  * Generates synchronized LRC lyrics from a 16kHz mono float32 vocal stem PCM file.
- * Combines:
- * 1. Adaptive energy VAD + acoustic humming/drone rejection,
- * 2. Song-level Whisper language detection + per-segment `<|nocaptions|>` (`no_speech_prob`) gating,
- * 3. Anti-loop Whisper decoding (`condition_on_previous_text: false`, `no_repeat_ngram_size: 4`), and
- * 4. Compression-ratio, speaking-rate, filler-vocalization, and hallucination trimming.
  */
 export async function generateLRC(
   f32le16kPath: string,
@@ -253,10 +312,11 @@ export async function generateLRC(
       return '';
     }
 
+    const probeCache = new Map<VocalSegment, SegmentProbeResult>();
     const activeLanguage =
       requestedLanguage && requestedLanguage !== 'auto'
         ? requestedLanguage
-        : await detectSongLanguage(bundle, segments);
+        : await detectSongLanguage(bundle, segments, probeCache);
 
     const entries: LrcEntry[] = [];
 
@@ -267,20 +327,14 @@ export async function generateLRC(
 
       const segmentAudio = Float32Array.from(seg.samples);
 
-      // Gate out non-speech / humming segments using Whisper's own <|nocaptions|> probability
-      const probe = await probeSegmentSpeechAndLang(bundle, segmentAudio);
+      // Reuse cached probe (and its encoder_outputs) from language detection when available
+      const probe = probeCache.get(seg) ?? (await probeSegmentSpeechAndLang(bundle, segmentAudio));
+      probeCache.delete(seg);
       if (probe.noSpeechProb >= NO_SPEECH_PROB_THRESHOLD) {
         continue;
       }
 
-      const output = await bundle.transcriber(segmentAudio, {
-        language: activeLanguage,
-        task: 'transcribe',
-        return_timestamps: true,
-        condition_on_previous_text: false,
-        no_repeat_ngram_size: 4,
-        repetition_penalty: 1.1
-      });
+      const output = await transcribeWithCachedEncoder(bundle, segmentAudio, probe, activeLanguage);
 
       if (output && Array.isArray(output.chunks) && output.chunks.length > 0) {
         for (const chunk of output.chunks) {

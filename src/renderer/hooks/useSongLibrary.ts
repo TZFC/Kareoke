@@ -71,7 +71,7 @@ export const useSongLibrary = (
 
       const droppedFiles = Array.from(event.dataTransfer.files);
       for (const file of droppedFiles) {
-        const filePath = (file as any)?.path;
+        const filePath = window.electronAPI.getPathForFile(file);
         if (!filePath) continue;
         try {
           await window.electronAPI.processFile(filePath);

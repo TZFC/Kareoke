@@ -62,6 +62,30 @@ export const parseWavToAudioBuffer = (arrayBuffer: ArrayBuffer, context: AudioCo
 
   const audioBuffer = context.createBuffer(numChannels, samplesPerChannel, sampleRate);
 
+  // Fast TypedArray deinterleave for aligned 16-bit PCM and 32-bit float WAVs
+  if (audioFormat === 1 && bitsPerSample === 16 && dataOffset % 2 === 0) {
+    const pcm = new Int16Array(arrayBuffer, dataOffset, samplesPerChannel * numChannels);
+    const inv = 1 / 32768;
+    for (let ch = 0; ch < numChannels; ch++) {
+      const channelData = audioBuffer.getChannelData(ch);
+      for (let i = 0, p = ch; i < samplesPerChannel; i++, p += numChannels) {
+        channelData[i] = pcm[p] * inv;
+      }
+    }
+    return audioBuffer;
+  }
+
+  if (audioFormat === 3 && bitsPerSample === 32 && dataOffset % 4 === 0) {
+    const pcm = new Float32Array(arrayBuffer, dataOffset, samplesPerChannel * numChannels);
+    for (let ch = 0; ch < numChannels; ch++) {
+      const channelData = audioBuffer.getChannelData(ch);
+      for (let i = 0, p = ch; i < samplesPerChannel; i++, p += numChannels) {
+        channelData[i] = pcm[p];
+      }
+    }
+    return audioBuffer;
+  }
+
   for (let ch = 0; ch < numChannels; ch++) {
     const channelData = audioBuffer.getChannelData(ch);
     for (let i = 0; i < samplesPerChannel; i++) {
@@ -87,13 +111,15 @@ export const parseWavToAudioBuffer = (arrayBuffer: ArrayBuffer, context: AudioCo
 
 export const loadAudioBuffer = async (filePath: string, context: AudioContext): Promise<AudioBuffer> => {
   const url = `http://127.0.0.1:42899/?path=${encodeURIComponent(filePath)}`;
-  window.electronAPI.log('info', `loadAudioBuffer: Fetching ${filePath}`);
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP error ${response.status} for ${filePath}`);
-  window.electronAPI.log('info', `loadAudioBuffer: HTTP OK, reading arrayBuffer for ${filePath}`);
   const arrayBuffer = await response.arrayBuffer();
-  window.electronAPI.log('info', `loadAudioBuffer: ArrayBuffer received, size=${arrayBuffer.byteLength} bytes. Parsing WAV...`);
-  const audioBuffer = parseWavToAudioBuffer(arrayBuffer, context);
-  window.electronAPI.log('info', `loadAudioBuffer: Parsed successfully for ${filePath}, duration=${audioBuffer.duration.toFixed(2)}s`);
-  return audioBuffer;
+
+  // Prefer Chromium's native C++ off-main-thread decoder (also pre-resamples to AudioContext rate);
+  // fall back to fast TypedArray WAV parser if decodeAudioData rejects an unusual WAV header.
+  try {
+    return await context.decodeAudioData(arrayBuffer.slice(0));
+  } catch {
+    return parseWavToAudioBuffer(arrayBuffer, context);
+  }
 };

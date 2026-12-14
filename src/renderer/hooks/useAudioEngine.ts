@@ -27,11 +27,13 @@ export const useAudioEngine = (
     playingRef,
     currentTimeRef,
     duration,
+    seekVersion,
     playbackNodesRef,
     startPlayback,
     pausePlayback,
     stopPlayback,
     seekTo,
+    rescheduleSourcesOnly,
     loadBuffers,
     clearBuffers
   } = usePlaybackEngine(
@@ -83,6 +85,18 @@ export const useAudioEngine = (
       );
     }
 
+    // If pitch crossed 0 <-> non-zero while playing, attach/bypass SoundTouchNode without interrupting mic
+    const needsInstShift = songConfig.instrumentalPitch !== 0;
+    const needsVocShift = songConfig.vocalPitch !== 0;
+    if (
+      playingRef.current &&
+      (needsInstShift !== Boolean(nodes.usesInstPitchShift) ||
+        needsVocShift !== Boolean(nodes.usesVocPitchShift))
+    ) {
+      rescheduleSourcesOnly();
+      return;
+    }
+
     if (nodes.stNodeAudInst) nodes.stNodeAudInst.pitchSemitones.value = songConfig.instrumentalPitch;
     if (nodes.stNodeMonInst) nodes.stNodeMonInst.pitchSemitones.value = songConfig.instrumentalPitch;
     if (nodes.stNodeAudVoc) nodes.stNodeAudVoc.pitchSemitones.value = songConfig.vocalPitch;
@@ -106,7 +120,8 @@ export const useAudioEngine = (
     playbackNodesRef,
     playingRef,
     audienceContextRef,
-    monitorContextRef
+    monitorContextRef,
+    rescheduleSourcesOnly
   ]);
 
   // Restart mic input live when the user switches microphone device or enables mic routing while playing
@@ -171,10 +186,12 @@ export const useAudioEngine = (
     playing,
     currentTimeRef,
     duration,
+    seekVersion,
     startPlayback,
     pausePlayback,
     stopPlayback,
     seekTo,
+    rescheduleSourcesOnly,
     loadBuffers,
     clearBuffers,
     updateMicParams: handleUpdateMicParams

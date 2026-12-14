@@ -14,6 +14,7 @@ interface KaraokeStageProps {
   updateConfig: (changes: Partial<SongConfig>) => void;
   currentTimeRef: React.MutableRefObject<number>;
   duration: number;
+  seekVersion: number;
 }
 
 export const KaraokeStage: React.FC<KaraokeStageProps> = ({
@@ -25,7 +26,8 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
   saveGlobal,
   updateConfig,
   currentTimeRef,
-  duration
+  duration,
+  seekVersion
 }) => {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -48,7 +50,8 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
   const videoOffsetSecRef = useRef((songConfig.videoOffsetMs || 0) / 1000);
   videoOffsetSecRef.current = (songConfig.videoOffsetMs || 0) / 1000;
 
-  // Synchronize muted <video> playback, scrubbing, and video lead offset tightly with Web Audio currentTimeRef
+  // Synchronize muted <video> playback with Web Audio clock using smooth playbackRate nudging
+  // (avoids frame-stutter hard seeks for small drift, and stops rAF completely while paused).
   useEffect(() => {
     const video = videoRef.current;
     if (!showVideo || !video) return;
@@ -62,29 +65,39 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
     const syncImmediately = () => {
       if (video.readyState >= 1 && Number.isFinite(currentTimeRef.current)) {
         const target = getTargetVideoTime();
-        if (Math.abs(video.currentTime - target) > 0.1) {
+        if (Math.abs(video.currentTime - target) > 0.06) {
           video.currentTime = target;
         }
       }
     };
 
-    if (playing) {
-      syncImmediately();
-      video.play().catch(() => {});
-    } else {
+    if (!playing) {
+      video.playbackRate = 1.0;
       video.pause();
       syncImmediately();
+      return;
     }
+
+    syncImmediately();
+    video.play().catch(() => {});
 
     let frameId: number | null = null;
     const syncLoop = () => {
       if (video.readyState >= 1) {
         const target = getTargetVideoTime();
-        const threshold = playing ? 0.2 : 0.06;
-        if (Math.abs(video.currentTime - target) > threshold) {
+        const drift = target - video.currentTime;
+        const absDrift = Math.abs(drift);
+
+        if (absDrift > 0.25) {
+          video.playbackRate = 1.0;
           video.currentTime = target;
+        } else if (absDrift > 0.035) {
+          video.playbackRate = Math.max(0.95, Math.min(1.05, 1 + drift * 0.4));
+        } else if (video.playbackRate !== 1.0) {
+          video.playbackRate = 1.0;
         }
-        if (playing && video.paused && target < (video.duration || Infinity) - 0.1) {
+
+        if (video.paused && target < (video.duration || Infinity) - 0.1) {
           video.play().catch(() => {});
         }
       }
@@ -94,8 +107,9 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
     frameId = requestAnimationFrame(syncLoop);
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId);
+      video.playbackRate = 1.0;
     };
-  }, [showVideo, playing, videoUrl, songConfig.videoOffsetMs, currentTimeRef]);
+  }, [showVideo, playing, videoUrl, songConfig.videoOffsetMs, seekVersion, currentTimeRef]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -192,6 +206,8 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
         ) : (
           <KaraokeLyricsView
             locale={locale}
+            playing={playing}
+            seekVersion={seekVersion}
             lines={karaokeLines}
             upcomingCount={upcomingLinesCount}
             currentTimeRef={currentTimeRef}

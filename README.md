@@ -6,12 +6,13 @@ Welcome to **Peachy Karaoke**, the ultimate completely offline, AI-powered karao
 
 ## Features
 
-### 🎙️ AI Audio & Video Separation
-Peachy Karaoke features the state-of-the-art **Demucs** AI model built right in.
+### 🎙️ AI Audio & Video Separation (GPU-Accelerated)
+Peachy Karaoke features the state-of-the-art **Demucs** AI model built right in, accelerated via **DirectML GPU execution** on Windows (with automatic CPU fallback) and cached across imports.
 Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, `.m4v`, `.flv`, `.wmv`) file into the app to automatically extract and separate the instrumental backing track from the vocals.
 
-### 🎬 Video Playback & Karaoke Lyrics Stage
-- **Original Video / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (muted, synced to the separated audio stems) and the **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
+### 🎬 Studio Layout & Karaoke Stage
+- **Zero-Scroll Studio Workspace:** Compact header with an **Audio Devices** setup modal, full scrollable song library on the left, always-visible Stage + Transport + Live Mix & Routing Matrix in the center, and a 3-tab right panel (**Lyrics**, **Mic Mix**, **Notes / Score**).
+- **Original Video / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (smooth `playbackRate`-locked sync) and the **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
 - **Smooth-Scrolling Word-Synced Lyrics:** Displays 2 past lines, the current line, and a configurable number (**N**) of upcoming lines with uniform typography (no line jumping or re-wrapping), smoothly gliding each line into place while sweeping from white (not sung yet) to blue (already sung).
 - **Countdown Cue Bar:** Automatically displays a shrinking countdown bar during long intros or instrumental pauses so the singer knows exactly when to start the next line.
 - **Vocal & Video Lead Offsets:** Shift the guide vocal early to compensate for reactive singing delay, and pull video playback ahead so burned-in MV lyrics appear early.
@@ -30,6 +31,7 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 - **Real-Time Pitch Correction:** Auto-tune snaps your vocal pitch to key with zero latency.
 - **Audio Limiter:** Built-in Dynamics Compressor protects against digital clipping and distortion when singing loudly.
 - **Pitch & Volume Control:** Pitch-shift and volume-control the instrumental and vocal tracks—with a toggle to link both pitch shifts together or adjust them independently.
+- **Low-Latency Hardware Sync & Zero-Dropout Seeking:** Automatically aligns Audience and Monitor hardware `outputLatency`, bypasses SoundTouch DSP at 0 semitones for zero extra latency, and keeps the live microphone active while scrubbing or adjusting offsets.
 - **Hot-Plug Device Detection:** Automatically refreshes available microphones, speakers, and headphones when audio hardware is connected or disconnected.
 
 ### 🎨 Dynamic Theme

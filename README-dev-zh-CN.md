@@ -11,13 +11,13 @@ Node.js 后端，负责处理繁重的工作、文件处理和 AI 推理。
 - **IPC 桥接：** 通过 `src/preload.ts` 监听来自渲染进程的命令。
 - **FFmpeg：** 将用户音频标准化为标准的 WAV 以及供 AI 推理使用的原始 PCM 格式。
 - **ESM 模块加载器 (`src/ai/esmLoader.ts`)：** 为 Electron CommonJS 主进程提供原生 ESM 动态导入与兼容 ASAR 打包的路径解析能力。
-- **AI 提取伴奏 (`src/ai/separateStems.ts`)：** 使用 `demucs` 包加载 ONNX HTDemucs 模型，将音频分离为伴奏和人声轨。
+- **AI 提取伴奏 (`src/ai/separateStems.ts`)：** 在持久化工作进程中缓存 `onnxruntime-node` 会话，在 Windows 上优先启用 **DirectML GPU 加速**（自动回退至 CPU）运行 HTDemucs 分离伴奏与人声，并与非原生视频转码并行执行。
 - **本地媒体 HTTP 服务 (`src/main.ts`)：** 在本地回环地址提供分离音轨与视频文件流式传输，支持自动 MIME 识别和 HTTP `Range` (`206 Partial Content`) 请求，实现流畅的 `<video>` 进度跳转。
 - **后台处理队列与工作进程 (`src/processingQueue.ts`, `src/processingWorker.ts`)：** 通过独立的 Electron `utilityProcess` 与 FIFO 任务队列执行耗时的 FFmpeg、Demucs、Whisper 和 Basic Pitch 推理任务，确保导入期间主进程、本地媒体服务与渲染界面完全不卡顿。
 - **歌曲导入接收 (`src/songProcessing.ts`)：** 校验音视频输入、处理重名提示、复制源文件并立即将任务推入后台工作队列。
 - **传统 LRC 提取 (`src/ai/lrcMetadata.ts`)：** 在回退到 AI 转录之前，优先检查同目录 `.lrc` 侧车文件以及音频内嵌 `ffmetadata` 歌词标签。
 - **人声音轨 VAD 与哼唱/幻觉过滤 (`src/ai/vocalVad.ts`, `src/ai/lrcPostProcess.ts`)：** 16kHz 人声音轨自适应能量 VAD 配合声学哼唱分类（高频辅音能量比、95 分位过零率、音节能量调制），以及 gzip 压缩比（`> 2.4`）、语速合理性、纯语气词、多语言黑名单和异常语种孤立行裁剪。
-- **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@huggingface/transformers` v4（默认量化版 `onnx-community/whisper-small`，可选 `tiny` / `base` / `whisper-large-v3-turbo`，本地缓存于 `userData/models`），内置整曲语言自动检测、逐段 `<|nocaptions|>` (`no_speech_prob`) 门控与防循环解码参数（`condition_on_previous_text: false`、`no_repeat_ngram_size: 4`）。
+- **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@huggingface/transformers` v4（默认量化版 `onnx-community/whisper-small`，可选 `tiny` / `base` / `whisper-large-v3-turbo`，本地缓存于 `userData/models`），内置整曲语言自动检测、复用 `encoder_outputs` 的单次编码 `<|nocaptions|>` (`no_speech_prob`) 门控与防循环解码参数（`condition_on_previous_text: false`、`no_repeat_ngram_size: 4`）。
 - **GitHub 更新模块 (`src/updater.ts`)：** 打包版本使用 `electron-updater` 对接 GitHub Releases (`TZFC/Kareoke`) 自动下载安装，源码运行环境通过 `git fetch` / `git pull --ff-only` 与自动构建（并回退至 GitHub Releases API）拉取更新，并通过 IPC 实时广播 `update-status` 状态。
 - **AI 生成简谱 (`src/ai/generateNMN.ts`)：** 使用 `@spotify/basic-pitch` 配合加速的 `@tensorflow/tfjs-backend-wasm`（SIMD/XNNPACK）后端与本地文件系统 TFJS `IOHandler` 评估 22050Hz 单声道人声轨，提取 MIDI 音高并将其映射到简谱记号。
 
@@ -26,9 +26,8 @@ React 前端，负责 UI 呈现和 Web Audio API 实时音频处理。逻辑被�
 - **`useAudioContexts`：** 管理观众与耳返 `AudioContext`、基于 Blob 的 SoundTouch `AudioWorklet` 注册以及 `setSinkId` 输出路由。
 - **`useAudioDevices`：** 权限探测后立即释放麦克风占用，并监听 `devicechange` 事件实时更新设备列表。
 - **`useMicEngine` 与 `utils/micGraph.ts`：** 处理麦克风输入，配备实时 DSP 效果链（Auto-Tune 修音、双二阶滤波器 EQ、Tone.js Freeverb 混响、DynamicsCompressorNode 限幅器）及完整资源回收。
-- **`usePlaybackEngine` 与 `utils/playbackGraph.ts`：** 管理分离音轨（人声与伴奏）的播放、实时 SoundTouch 变调、音频路由矩阵切换及监听偏移调度。播放进度通过 `MutableRefObject` 跟踪，实现 60fps 流畅更新。
-- **`useConfigSync`：** 防抖并持久化保存用户的配置更改至本地磁盘。
-- **`KaraokeStage`、`KaraokeLyricsView` 与 `utils/karaokeLyrics.ts`：** 提供演唱舞台视图，支持视频源的原画视频 / 卡拉OK歌词切换、静音 `<video>` 与 `currentTimeRef` 同步、匀速白转蓝逐字染色、可配置预告行数 **N**、长停顿收缩倒计时条以及全屏模式。
+- **`usePlaybackEngine` 与 `utils/playbackGraph.ts`：** 支持并行离线线程 WAV 解码（`decodeAudioData` + TypedArray 快速回退）、观众与耳返双设备硬件 `outputLatency` 延迟对齐、0 半音自动绕过 SoundTouch、15ms 无爆音路由矩阵交叉淡入淡出，以及拖动/调偏移时不断麦重调度。
+- **`KaraokeStage`、`KaraokeLyricsView`、`RoutingMatrix` 与 `DeviceSelector`：** 零滚动全视口工作室布局，包含音频设备弹窗、舞台下方实时混音与路由矩阵、右侧三标签页（`歌词` / `麦克风混音` / `乐谱`）、基于 `playbackRate` 的平滑 `<video>` 锁相以及按需运行的 `rAF` 循环（空闲零 CPU 占用）。
 - **`UpdateButton`：** 顶部栏版本号徽章与交互式更新按钮，触发 `check-for-updates` / `install-update` 并实时展示下载或构建进度。
 - **`useSongLibrary`：** 管理文件系统状态和曲库目录。
 

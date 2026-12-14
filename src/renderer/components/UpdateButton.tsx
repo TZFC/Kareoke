@@ -59,40 +59,33 @@ export const UpdateButton: React.FC<UpdateButtonProps> = ({ locale }) => {
   const isBusy = status.state === 'checking' || status.state === 'downloading';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {appVersion && (
-          <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>v{appVersion}</span>
-        )}
-        <button
-          onClick={handleClick}
-          disabled={isBusy}
-          title={status.message || t(locale, 'checkUpdates')}
-          style={{
-            padding: '7px 12px',
-            fontSize: '0.84rem',
-            background: isActionReady
-              ? 'rgba(16, 185, 129, 0.25)'
-              : status.state === 'error'
-                ? 'rgba(239, 68, 68, 0.2)'
-                : undefined,
-            borderColor: isActionReady
-              ? 'rgba(16, 185, 129, 0.6)'
-              : status.state === 'error'
-                ? 'rgba(239, 68, 68, 0.5)'
-                : undefined,
-            color: isActionReady ? '#34d399' : status.state === 'error' ? '#f87171' : undefined,
-            opacity: isBusy ? 0.7 : 1
-          }}
-        >
-          {label}
-        </button>
-      </div>
-      {status.state === 'error' && status.message && (
-        <span style={{ fontSize: '0.72rem', color: 'var(--danger)', maxWidth: 260, textAlign: 'right' }}>
-          {status.message}
-        </span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      {appVersion && (
+        <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>v{appVersion}</span>
       )}
+      <button
+        onClick={handleClick}
+        disabled={isBusy}
+        title={status.message || t(locale, 'checkUpdates')}
+        style={{
+          padding: '5px 10px',
+          fontSize: '0.8rem',
+          background: isActionReady
+            ? 'rgba(16, 185, 129, 0.25)'
+            : status.state === 'error'
+              ? 'rgba(239, 68, 68, 0.2)'
+              : undefined,
+          borderColor: isActionReady
+            ? 'rgba(16, 185, 129, 0.6)'
+            : status.state === 'error'
+              ? 'rgba(239, 68, 68, 0.5)'
+              : undefined,
+          color: isActionReady ? '#34d399' : status.state === 'error' ? '#f87171' : undefined,
+          opacity: isBusy ? 0.7 : 1
+        }}
+      >
+        {label}
+      </button>
     </div>
   );
 };

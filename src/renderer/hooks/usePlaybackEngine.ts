@@ -24,6 +24,7 @@ export const usePlaybackEngine = (
   const [playing, setPlaying] = useState(false);
   const currentTimeRef = useRef(0);
   const [duration, setDuration] = useState(0);
+  const [seekVersion, setSeekVersion] = useState(0);
   const durationRef = useRef(0);
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -40,10 +41,7 @@ export const usePlaybackEngine = (
   const playSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackNodesRef = useRef<PlaybackNodes>({});
 
-  const stopPlayback = useCallback(() => {
-    startRequestIdRef.current += 1;
-    playingRef.current = false;
-    setPlaying(false);
+  const stopSourcesOnly = useCallback(() => {
     playSourcesRef.current.forEach((src) => {
       try { src.stop(); } catch {}
       try { src.disconnect(); } catch {}
@@ -51,13 +49,20 @@ export const usePlaybackEngine = (
     playSourcesRef.current = [];
     disconnectPlaybackNodes(playbackNodesRef.current);
     playbackNodesRef.current = {};
+  }, []);
+
+  const stopPlayback = useCallback(() => {
+    startRequestIdRef.current += 1;
+    playingRef.current = false;
+    setPlaying(false);
+    stopSourcesOnly();
     stopMicInput();
     pauseOffsetRef.current = currentTimeRef.current;
     if (autoScrollFrame.current !== null) {
       cancelAnimationFrame(autoScrollFrame.current);
       autoScrollFrame.current = null;
     }
-  }, [stopMicInput]);
+  }, [stopSourcesOnly, stopMicInput]);
 
   const syncProgress = useCallback(() => {
     if (!playingRef.current || !audienceContextRef.current) return;
@@ -70,10 +75,60 @@ export const usePlaybackEngine = (
       stopPlayback();
       currentTimeRef.current = 0;
       pauseOffsetRef.current = 0;
+      setSeekVersion((v) => v + 1);
     } else {
       autoScrollFrame.current = requestAnimationFrame(syncProgress);
     }
   }, [audienceContextRef, stopPlayback]);
+
+  /**
+   * Reschedules only the instrumental & vocal AudioBufferSourceNodes while keeping
+   * the live microphone stream & DSP chain completely uninterrupted (zero mic dropout on seek/offset/pitch).
+   */
+  const rescheduleSourcesOnly = useCallback(
+    (targetTime?: number) => {
+      if (!playingRef.current) return;
+      const audienceCtx = audienceContextRef.current;
+      const monitorCtx = monitorContextRef.current;
+      const instBuffer = instrumentBufferRef.current;
+      const vocBuffer = vocalBufferRef.current;
+      if (
+        !audienceCtx ||
+        !monitorCtx ||
+        audienceCtx.state === 'closed' ||
+        monitorCtx.state === 'closed' ||
+        !instBuffer ||
+        !vocBuffer
+      ) {
+        return;
+      }
+
+      const nextPos = Math.max(
+        0,
+        Math.min(targetTime ?? currentTimeRef.current, durationRef.current)
+      );
+      stopSourcesOnly();
+      currentTimeRef.current = nextPos;
+      pauseOffsetRef.current = nextPos;
+
+      const graph = buildPlaybackGraph(audienceCtx, monitorCtx, instBuffer, vocBuffer, songConfigRef.current);
+      playbackNodesRef.current = graph.nodes;
+
+      const { activeSources, audienceStartTime } = schedulePlaybackSources(
+        graph,
+        audienceCtx,
+        monitorCtx,
+        instBuffer,
+        vocBuffer,
+        nextPos,
+        songConfigRef.current.offsetMs
+      );
+      playSourcesRef.current = activeSources;
+      playStartRef.current = audienceStartTime;
+      setSeekVersion((v) => v + 1);
+    },
+    [audienceContextRef, monitorContextRef, songConfigRef, stopSourcesOnly]
+  );
 
   const startPlayback = useCallback(async () => {
     const requestId = ++startRequestIdRef.current;
@@ -123,14 +178,7 @@ export const usePlaybackEngine = (
       }
       if (requestId !== startRequestIdRef.current) return;
 
-      window.electronAPI.log('info', 'startPlayback: Stopping existing sources');
-      playSourcesRef.current.forEach((src) => {
-        try { src.stop(); } catch {}
-        try { src.disconnect(); } catch {}
-      });
-      playSourcesRef.current = [];
-      disconnectPlaybackNodes(playbackNodesRef.current);
-      playbackNodesRef.current = {};
+      stopSourcesOnly();
 
       // Start mic BEFORE capturing playback timestamps so getUserMedia latency doesn't desync tracks
       window.electronAPI.log('info', 'startPlayback: Starting Mic Input');
@@ -182,6 +230,7 @@ export const usePlaybackEngine = (
     selectedSongRef,
     setStatusMessage,
     needBuildAudioContext,
+    stopSourcesOnly,
     startMicInput,
     stopMicInput,
     syncProgress
@@ -196,17 +245,16 @@ export const usePlaybackEngine = (
     (time: number) => {
       window.electronAPI.log('info', `User input: seekTo ${time.toFixed(2)}s`);
       const clamped = Math.max(0, Math.min(time, durationRef.current));
-      const wasPlaying = playingRef.current;
-      if (wasPlaying) {
-        stopPlayback();
-      }
-      currentTimeRef.current = clamped;
-      pauseOffsetRef.current = clamped;
-      if (wasPlaying) {
-        startPlayback();
+      if (playingRef.current) {
+        // Keep mic stream alive during seek (zero mic dropout)
+        rescheduleSourcesOnly(clamped);
+      } else {
+        currentTimeRef.current = clamped;
+        pauseOffsetRef.current = clamped;
+        setSeekVersion((v) => v + 1);
       }
     },
-    [stopPlayback, startPlayback]
+    [rescheduleSourcesOnly]
   );
 
   const clearBuffers = useCallback(() => {
@@ -218,6 +266,7 @@ export const usePlaybackEngine = (
     pauseOffsetRef.current = 0;
     durationRef.current = 0;
     setDuration(0);
+    setSeekVersion((v) => v + 1);
   }, [stopPlayback]);
 
   const loadBuffers = useCallback(
@@ -227,20 +276,19 @@ export const usePlaybackEngine = (
         stopPlayback();
         currentTimeRef.current = 0;
         pauseOffsetRef.current = 0;
-        window.electronAPI.log('info', `loadBuffers: Starting for "${song.name}"`);
+        setSeekVersion((v) => v + 1);
+        window.electronAPI.log('info', `loadBuffers: Starting parallel load for "${song.name}"`);
 
-        window.electronAPI.log('info', 'loadBuffers: Building AudioContext');
         await needBuildAudioContext(globalConfigRef.current);
         if (loadId !== loadRequestIdRef.current) return;
 
         const context = audienceContextRef.current!;
 
-        window.electronAPI.log('info', 'loadBuffers: Fetching instrumental buffer');
-        const instrumental = await loadAudioBuffer(song.instrumentalPath, context);
-        if (loadId !== loadRequestIdRef.current) return;
-
-        window.electronAPI.log('info', 'loadBuffers: Fetching vocal buffer');
-        const vocal = await loadAudioBuffer(song.vocalPath, context);
+        // Fetch and decode instrumental + vocal stems concurrently
+        const [instrumental, vocal] = await Promise.all([
+          loadAudioBuffer(song.instrumentalPath, context),
+          loadAudioBuffer(song.vocalPath, context)
+        ]);
         if (loadId !== loadRequestIdRef.current) return;
 
         instrumentBufferRef.current = instrumental;
@@ -249,6 +297,7 @@ export const usePlaybackEngine = (
         const newDuration = Math.max(instrumental.duration, vocal.duration);
         durationRef.current = newDuration;
         setDuration(newDuration);
+        setSeekVersion((v) => v + 1);
         window.electronAPI.log('info', `loadBuffers: Complete for "${song.name}"`);
       } catch (err: any) {
         if (loadId !== loadRequestIdRef.current) return;
@@ -264,11 +313,13 @@ export const usePlaybackEngine = (
     playingRef,
     currentTimeRef,
     duration,
+    seekVersion,
     playbackNodesRef,
     startPlayback,
     pausePlayback,
     stopPlayback,
     seekTo,
+    rescheduleSourcesOnly,
     loadBuffers,
     clearBuffers
   };

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   loadSongList: () => ipcRenderer.invoke('load-song-list'),
@@ -20,5 +20,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('update-status', callback);
     return () => ipcRenderer.removeListener('update-status', callback);
   },
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
   log: (level: string, message: string) => ipcRenderer.send('log-message', level, message)
 });

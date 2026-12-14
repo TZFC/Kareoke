@@ -4,6 +4,8 @@ import { KaraokeLine, computeKaraokeState } from '../utils/karaokeLyrics';
 
 interface KaraokeLyricsViewProps {
   locale: string;
+  playing: boolean;
+  seekVersion: number;
   lines: KaraokeLine[];
   upcomingCount: number;
   currentTimeRef: React.MutableRefObject<number>;
@@ -27,6 +29,8 @@ function resetLineTokensColor(tokenElements: Array<HTMLSpanElement | null> | und
 
 export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   locale,
+  playing,
+  seekVersion,
   lines,
   upcomingCount,
   currentTimeRef
@@ -191,14 +195,16 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
         }
       }
 
-      frameId = requestAnimationFrame(tick);
+      if (playing) {
+        frameId = requestAnimationFrame(tick);
+      }
     };
 
-    frameId = requestAnimationFrame(tick);
+    tick();
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId);
     };
-  }, [lines, currentTimeRef]);
+  }, [lines, playing, seekVersion, currentTimeRef]);
 
   if (lines.length === 0) {
     return (
