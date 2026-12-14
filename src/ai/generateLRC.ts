@@ -1,28 +1,59 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { app } from 'electron';
-import { importESMFromNodeModules } from './esmLoader';
-import { LrcEntry, segmentVocalStem, formatEntriesToLrc } from './vocalVad';
+import { resolveNodeModuleFile } from './esmLoader';
+import { VocalSegment, segmentVocalStem } from './vocalVad';
+import { LrcEntry, formatEntriesToLrc } from './lrcPostProcess';
 
 export type WhisperModelId =
-  | 'Xenova/whisper-tiny'
-  | 'Xenova/whisper-base'
-  | 'Xenova/whisper-small';
+  | 'onnx-community/whisper-tiny'
+  | 'onnx-community/whisper-base'
+  | 'onnx-community/whisper-small'
+  | 'onnx-community/whisper-large-v3-turbo';
 
 export type LrcLanguage = 'auto' | 'zh' | 'en' | 'ja' | 'ko';
 
 export interface GenerateLrcOptions {
   model?: WhisperModelId | string;
   language?: LrcLanguage | string;
+  cacheDir?: string;
   progressStart?: number;
   progressEnd?: number;
 }
 
-const DEFAULT_WHISPER_MODEL: WhisperModelId = 'Xenova/whisper-base';
+export const DEFAULT_WHISPER_MODEL: WhisperModelId = 'onnx-community/whisper-small';
+const NO_SPEECH_PROB_THRESHOLD = 0.55;
 
-// Cache loaded Whisper pipeline across imports/regenerations so ONNX weights aren't reloaded every time
-let cachedModelId: string | null = null;
-let cachedTranscriberPromise: Promise<any> | null = null;
+// Migrate legacy Xenova/ model IDs saved in older global-config.json files
+function normalizeModelId(rawModel?: string): WhisperModelId {
+  if (!rawModel) return DEFAULT_WHISPER_MODEL;
+  const migrated = rawModel.replace(/^Xenova\//i, 'onnx-community/');
+  if (
+    migrated === 'onnx-community/whisper-tiny' ||
+    migrated === 'onnx-community/whisper-base' ||
+    migrated === 'onnx-community/whisper-small' ||
+    migrated === 'onnx-community/whisper-large-v3-turbo'
+  ) {
+    return migrated;
+  }
+  return DEFAULT_WHISPER_MODEL;
+}
+
+function getModelDtype(modelId: WhisperModelId): any {
+  // whisper-large-v3-turbo uses q4 decoder + q8 encoder for fast CPU inference at ~500MB
+  if (modelId === 'onnx-community/whisper-large-v3-turbo') {
+    return { encoder_model: 'q8', decoder_model_merged: 'q4' };
+  }
+  return 'q8';
+}
+
+interface CachedWhisperBundle {
+  modelId: WhisperModelId;
+  transcriber: any;
+  Tensor: any;
+}
+
+let cachedBundlePromise: Promise<CachedWhisperBundle> | null = null;
+let cachedBundleModelId: string | null = null;
 
 function bufferToFloat32Array(buffer: Buffer): Float32Array {
   const sampleCount = Math.floor(buffer.byteLength / 4);
@@ -49,27 +80,33 @@ function normalizePeakGain(samples: Float32Array): Float32Array {
   return out;
 }
 
-async function getWhisperTranscriber(
-  modelId: string,
+async function getWhisperBundle(
+  modelId: WhisperModelId,
+  cacheDir: string | undefined,
   onModelProgress: (percent: number, message: string) => void
-): Promise<any> {
-  if (cachedTranscriberPromise && cachedModelId === modelId) {
-    return cachedTranscriberPromise;
+): Promise<CachedWhisperBundle> {
+  if (cachedBundlePromise && cachedBundleModelId === modelId) {
+    return cachedBundlePromise;
   }
 
-  const { pipeline, env } = await importESMFromNodeModules('@xenova/transformers/src/transformers.js');
+  // Load the CommonJS Node bundle (avoids ES2025 `with { type: 'json' }` syntax in .mjs that breaks Electron 28 / Node 18)
+  const transformersPath = resolveNodeModuleFile('@huggingface/transformers/dist/transformers.node.cjs');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { pipeline, env, Tensor } = require(transformersPath);
   env.allowLocalModels = false;
   env.allowRemoteModels = true;
   env.useBrowserCache = false;
   env.useFSCache = true;
-  if (app && typeof app.getPath === 'function') {
-    env.cacheDir = path.join(app.getPath('userData'), 'models');
+  const resolvedCacheDir =
+    cacheDir || (process.env.PEACHY_USER_DATA ? path.join(process.env.PEACHY_USER_DATA, 'models') : undefined);
+  if (resolvedCacheDir) {
+    env.cacheDir = resolvedCacheDir;
   }
 
-  cachedModelId = modelId;
+  cachedBundleModelId = modelId;
   let lastReportedPct = -1;
-  cachedTranscriberPromise = pipeline('automatic-speech-recognition', modelId, {
-    quantized: true,
+  const createdPromise: Promise<CachedWhisperBundle> = pipeline('automatic-speech-recognition', modelId, {
+    dtype: getModelDtype(modelId),
     progress_callback: (info: any) => {
       if (info.status === 'progress' || info.status === 'downloading') {
         const pct = typeof info.progress === 'number' ? Math.round(info.progress) : 0;
@@ -81,71 +118,172 @@ async function getWhisperTranscriber(
         onModelProgress(100, 'Whisper model ready.');
       }
     }
-  }).catch((err: any) => {
-    cachedModelId = null;
-    cachedTranscriberPromise = null;
-    throw err;
-  });
+  })
+    .then((transcriber: any) => ({ modelId, transcriber, Tensor }))
+    .catch((err: any) => {
+      cachedBundleModelId = null;
+      cachedBundlePromise = null;
+      throw err;
+    });
 
-  return cachedTranscriberPromise;
+  cachedBundlePromise = createdPromise;
+  return createdPromise;
+}
+
+/**
+ * Runs a single-step decoder probe on a vocal segment to extract both:
+ * 1. Whisper's native `<|nocaptions|>` (`no_speech_prob`) probability (catches humming/music bleed), and
+ * 2. Whisper's top predicted language token (enables true song-level language auto-detection).
+ */
+async function probeSegmentSpeechAndLang(
+  bundle: CachedWhisperBundle,
+  audio: Float32Array
+): Promise<{ noSpeechProb: number; detectedLang: string }> {
+  try {
+    const { transcriber, Tensor } = bundle;
+    const genCfg = transcriber.model?.generation_config;
+    if (!genCfg || !transcriber.processor || !transcriber.model?.forward) {
+      return { noSpeechProb: 0, detectedLang: 'en' };
+    }
+
+    const startId = genCfg.decoder_start_token_id;
+    const noSpeechId =
+      typeof genCfg.no_timestamps_token_id === 'number' ? genCfg.no_timestamps_token_id - 1 : -1;
+    const decIn = new Tensor('int64', BigInt64Array.from([BigInt(startId)]), [1, 1]);
+    const inputs = await transcriber.processor(audio);
+    const out = await transcriber.model.forward({
+      input_features: inputs.input_features,
+      decoder_input_ids: decIn
+    });
+
+    const data: Float32Array = out.logits.data;
+    const vocabSize: number = out.logits.dims[2] ?? data.length;
+    let maxLogit = -Infinity;
+    for (let i = 0; i < vocabSize; i++) {
+      if (data[i] > maxLogit) maxLogit = data[i];
+    }
+    let sumExp = 0;
+    for (let i = 0; i < vocabSize; i++) {
+      sumExp += Math.exp(data[i] - maxLogit);
+    }
+
+    const noSpeechProb =
+      noSpeechId >= 0 && noSpeechId < vocabSize
+        ? Math.exp(data[noSpeechId] - maxLogit) / sumExp
+        : 0;
+
+    let detectedLang = 'en';
+    let bestLangLogit = -Infinity;
+    for (const [token, id] of Object.entries(genCfg.lang_to_id || {}) as Array<[string, number]>) {
+      if (id < vocabSize && data[id] > bestLangLogit) {
+        bestLangLogit = data[id];
+        detectedLang = token.replace(/^<\||\|>$/g, '');
+      }
+    }
+
+    return { noSpeechProb, detectedLang };
+  } catch {
+    return { noSpeechProb: 0, detectedLang: 'en' };
+  }
+}
+
+async function detectSongLanguage(bundle: CachedWhisperBundle, segments: VocalSegment[]): Promise<string> {
+  // Sample up to 3 most articulated vocal segments (>= 2s preferred) to lock song language reliably
+  const ranked = [...segments]
+    .sort((a, b) => {
+      const durScoreA = Math.min(8, a.endSec - a.startSec) * (1 + a.articulationScore);
+      const durScoreB = Math.min(8, b.endSec - b.startSec) * (1 + b.articulationScore);
+      return durScoreB - durScoreA;
+    })
+    .slice(0, 3);
+
+  const votes = new Map<string, number>();
+  for (const seg of ranked) {
+    const { noSpeechProb, detectedLang } = await probeSegmentSpeechAndLang(
+      bundle,
+      Float32Array.from(seg.samples)
+    );
+    if (noSpeechProb < 0.7) {
+      votes.set(detectedLang, (votes.get(detectedLang) || 0) + 1);
+    }
+  }
+
+  let bestLang = 'en';
+  let bestVotes = 0;
+  for (const [lang, count] of votes.entries()) {
+    if (count > bestVotes) {
+      bestVotes = count;
+      bestLang = lang;
+    }
+  }
+  return bestLang;
 }
 
 /**
  * Generates synchronized LRC lyrics from a 16kHz mono float32 vocal stem PCM file.
- * Uses adaptive energy VAD to isolate active singing phrases, runs quantized Whisper
- * per vocal phrase to avoid instrumental hallucinations, and maps timestamps cleanly.
+ * Combines:
+ * 1. Adaptive energy VAD + acoustic humming/drone rejection,
+ * 2. Song-level Whisper language detection + per-segment `<|nocaptions|>` (`no_speech_prob`) gating,
+ * 3. Anti-loop Whisper decoding (`condition_on_previous_text: false`, `no_repeat_ngram_size: 4`), and
+ * 4. Compression-ratio, speaking-rate, filler-vocalization, and hallucination trimming.
  */
 export async function generateLRC(
   f32le16kPath: string,
   progressCallback: (percent: number, message: string) => void,
   options: GenerateLrcOptions = {}
 ): Promise<string> {
-  const modelId = options.model || DEFAULT_WHISPER_MODEL;
-  const language = options.language || 'auto';
-  const progressStart = options.progressStart ?? 92;
-  const progressEnd = options.progressEnd ?? 96;
+  const modelId = normalizeModelId(options.model);
+  const requestedLanguage = options.language || 'auto';
+  const progressStart = options.progressStart ?? 73;
+  const progressEnd = options.progressEnd ?? 94;
   const span = Math.max(1, progressEnd - progressStart);
 
   try {
     progressCallback(progressStart, `Loading Whisper AI model (${modelId.split('/').pop()})...`);
 
-    const transcriber = await getWhisperTranscriber(modelId, (modelPct, msg) => {
+    const bundle = await getWhisperBundle(modelId, options.cacheDir, (modelPct, msg) => {
       const mapped = progressStart + Math.floor((modelPct / 100) * Math.max(1, span * 0.25));
       progressCallback(mapped, msg);
     });
 
-    progressCallback(progressStart + Math.floor(span * 0.25), 'Analyzing vocal phrases (VAD)...');
+    progressCallback(progressStart + Math.floor(span * 0.25), 'Filtering vocals & humming (VAD)...');
 
     const rawBuffer = await fs.readFile(f32le16kPath);
-    const rawSamples = bufferToFloat32Array(rawBuffer);
-    const audioSamples = normalizePeakGain(rawSamples);
+    const audioSamples = normalizePeakGain(bufferToFloat32Array(rawBuffer));
 
     const segments = segmentVocalStem(audioSamples, 16000);
     if (segments.length === 0) {
       return '';
     }
 
+    const activeLanguage =
+      requestedLanguage && requestedLanguage !== 'auto'
+        ? requestedLanguage
+        : await detectSongLanguage(bundle, segments);
+
     const entries: LrcEntry[] = [];
 
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
-      const segPct = progressStart + Math.floor(span * (0.25 + (i / segments.length) * 0.7));
+      const segPct = progressStart + Math.floor(span * (0.28 + (i / segments.length) * 0.68));
       progressCallback(segPct, `Transcribing vocal phrase ${i + 1}/${segments.length}...`);
 
-      // Always create a fresh options object per call: @xenova/transformers mutates options.forced_decoder_ids in place!
-      // Only pass `task: 'transcribe'` when an explicit language is selected; passing `task` without `language`
-      // corrupts Whisper's forced_decoder_ids in @xenova/transformers v2.
-      const decodeOpts: Record<string, any> = {
-        return_timestamps: true,
-        no_repeat_ngram_size: 4
-      };
-      if (language && language !== 'auto') {
-        decodeOpts.language = language;
-        decodeOpts.task = 'transcribe';
+      const segmentAudio = Float32Array.from(seg.samples);
+
+      // Gate out non-speech / humming segments using Whisper's own <|nocaptions|> probability
+      const probe = await probeSegmentSpeechAndLang(bundle, segmentAudio);
+      if (probe.noSpeechProb >= NO_SPEECH_PROB_THRESHOLD) {
+        continue;
       }
 
-      const segmentAudio = Float32Array.from(seg.samples);
-      const output = await transcriber(segmentAudio, decodeOpts);
+      const output = await bundle.transcriber(segmentAudio, {
+        language: activeLanguage,
+        task: 'transcribe',
+        return_timestamps: true,
+        condition_on_previous_text: false,
+        no_repeat_ngram_size: 4,
+        repetition_penalty: 1.1
+      });
 
       if (output && Array.isArray(output.chunks) && output.chunks.length > 0) {
         for (const chunk of output.chunks) {
@@ -154,9 +292,10 @@ export async function generateLRC(
           const relStart = typeof chunk.timestamp?.[0] === 'number' ? chunk.timestamp[0] : 0;
           const relEnd = typeof chunk.timestamp?.[1] === 'number' ? chunk.timestamp[1] : null;
           const absStart = Math.min(seg.endSec, Math.max(seg.startSec, seg.startSec + relStart));
-          const absEnd = relEnd !== null
-            ? Math.min(seg.endSec, Math.max(absStart + 0.5, seg.startSec + relEnd))
-            : seg.endSec;
+          const absEnd =
+            relEnd !== null
+              ? Math.min(seg.endSec, Math.max(absStart + 0.5, seg.startSec + relEnd))
+              : seg.endSec;
           entries.push({ time: absStart, endTime: absEnd, text });
         }
       } else if (output && typeof output.text === 'string' && output.text.trim()) {
@@ -164,7 +303,7 @@ export async function generateLRC(
       }
     }
 
-    progressCallback(progressEnd, 'Formatting LRC...');
+    progressCallback(progressEnd, 'Trimming & formatting LRC...');
     return formatEntriesToLrc(entries);
   } catch (error: any) {
     console.error('LRC Generation Error:', error);

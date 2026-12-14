@@ -63,14 +63,18 @@ export function registerIpcHandlers(options: IpcHandlerOptions) {
               ? transcodedPath
               : sourcePath
             : null;
+          const vocalPath = path.join(vocalDir, `${name}.wav`);
+          const instrumentalPath = path.join(instrumentalDir, `${name}.wav`);
+          const ready = existsSync(vocalPath) && existsSync(instrumentalPath);
           return {
             name,
             file,
             sourcePath,
-            vocalPath: path.join(vocalDir, `${name}.wav`),
-            instrumentalPath: path.join(instrumentalDir, `${name}.wav`),
+            vocalPath,
+            instrumentalPath,
             hasVideo,
             videoPath,
+            ready,
             config
           };
         })

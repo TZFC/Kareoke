@@ -12,12 +12,14 @@ Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi
 
 ### 🎬 Video Playback & Karaoke Lyrics Stage
 - **Original Video / Karaoke Toggle:** For video imports, switch seamlessly between playing the synchronized original video (muted, synced to the separated audio stems) and the **Karaoke Lyrics** view. Audio-only songs automatically use the Karaoke Lyrics render.
-- **Word-Synced Karaoke Fill:** Displays the current line plus a configurable number (**N**) of upcoming lines, sweeping smoothly from white (not sung yet) to blue (already sung) in sync with playback.
+- **Smooth-Scrolling Word-Synced Lyrics:** Displays 2 past lines, the current line, and a configurable number (**N**) of upcoming lines with uniform typography (no line jumping or re-wrapping), smoothly gliding each line into place while sweeping from white (not sung yet) to blue (already sung).
 - **Countdown Cue Bar:** Automatically displays a shrinking countdown bar during long intros or instrumental pauses so the singer knows exactly when to start the next line.
+- **Vocal & Video Lead Offsets:** Shift the guide vocal early to compensate for reactive singing delay, and pull video playback ahead so burned-in MV lyrics appear early.
+- **Right-Pane Lyrics Editor & Edit Lock:** Edit `.lrc` lyrics live with a built-in Edit Lock toggle to prevent accidental changes while singing.
 - **Fullscreen Stage:** Expand the video or karaoke lyrics view to fullscreen for a true KTV experience.
 
 ### 📜 AI & Traditional Lyrics Generation (.lrc)
-No lyrics? No problem. When importing a song, Peachy first checks for an existing sidecar `.lrc` file or embedded synchronized lyrics tag. If none is found, it runs adaptive Voice Activity Detection (VAD) on the isolated **vocal stem** to skip silent instrumental sections and transcribes each vocal phrase with a lightweight quantized **Whisper** model (`Tiny`, `Base`, or `Small`)—filtering hallucinations and aligning timestamps automatically. You can also choose the Whisper model/language or regenerate LRC anytime directly from the Lyrics panel.
+No lyrics? No problem. When importing a song, Peachy first checks for an existing sidecar `.lrc` file or embedded synchronized lyrics tag. If none is found, it runs adaptive Voice Activity Detection (VAD) and acoustic humming rejection on the isolated **vocal stem** to skip silent breaks and closed-mouth humming, then transcribes articulated vocal phrases with quantized **Whisper** (`Small` default, plus `Tiny`, `Base`, and **`Large v3 Turbo`**) using `<|nocaptions|>` gating, song-level language detection, and compression-ratio / filler hallucination trimming. You can switch models or languages and regenerate LRC anytime directly from the Lyrics panel.
 
 ### 🎵 AI Musical Notation (Jianpu)
 Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic Pitch** to track the pitch of the vocal stem and automatically converts it into **Numbered Musical Notation (Jianpu)**.
@@ -27,7 +29,7 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 - **Live Reverb & EQ:** Apply algorithmic reverb (with Room Size and Dampening), bass, and treble adjustments to your microphone in real-time.
 - **Real-Time Pitch Correction:** Auto-tune snaps your vocal pitch to key with zero latency.
 - **Audio Limiter:** Built-in Dynamics Compressor protects against digital clipping and distortion when singing loudly.
-- **Pitch & Volume Control:** Independently pitch-shift and volume-control the instrumental and vocal tracks to match your vocal range.
+- **Pitch & Volume Control:** Pitch-shift and volume-control the instrumental and vocal tracks—with a toggle to link both pitch shifts together or adjust them independently.
 - **Hot-Plug Device Detection:** Automatically refreshes available microphones, speakers, and headphones when audio hardware is connected or disconnected.
 
 ### 🎨 Dynamic Theme
@@ -40,7 +42,7 @@ Once you dial in the perfect pitch shift, reverb setting, or lyric offset for a 
 
 1. **Launch the App:** Open Peachy Karaoke.
 2. **Add Music or Video:** Drag and drop any supported audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, etc.) file directly into the application window.
-3. **Wait for AI:** The app will display a progress bar while it separates stems, transcribes lyrics, and calculates pitch notation.
+3. **Sing While AI Works in the Background:** Imports run asynchronously in a dedicated background worker process with a compact progress bar and checkpoints (**Vocal Separation** → **Lyrics**), so you can keep browsing and singing existing songs without any stutter.
 4. **Sing!:** Select your Microphone from the dropdown menu, adjust your reverb, and enjoy!
 
 ## System Requirements

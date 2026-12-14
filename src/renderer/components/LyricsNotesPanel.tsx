@@ -1,7 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { GlobalConfig, SongConfig, SongItem } from '../types';
-import { LyricLine } from '../utils/helpers';
 
 interface LyricsNotesPanelProps {
   locale: string;
@@ -12,12 +11,9 @@ interface LyricsNotesPanelProps {
   songConfig: SongConfig;
   updateConfig: (changes: Partial<SongConfig>) => void;
   setStatusMessage: (msg: string) => void;
-  setProgress: (progress: number) => void;
+  isGeneratingLrc: boolean;
   activeTab: 'lyrics' | 'notes';
   setActiveTab: (tab: 'lyrics' | 'notes') => void;
-  editingLrc: boolean;
-  setEditingLrc: (editing: boolean) => void;
-  parsedLyrics: LyricLine[];
   currentTimeRef: React.MutableRefObject<number>;
   duration: number;
 }
@@ -31,110 +27,63 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
   songConfig,
   updateConfig,
   setStatusMessage,
-  setProgress,
+  isGeneratingLrc,
   activeTab,
   setActiveTab,
-  editingLrc,
-  setEditingLrc,
-  parsedLyrics,
   currentTimeRef,
   duration
 }) => {
+  const lrcTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
-  const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const lastActiveIdxRef = useRef<number>(-2);
   const lastScrolledTimeRef = useRef<number>(-1);
-  const [generatingLrc, setGeneratingLrc] = useState(false);
+  const [enqueuing, setEnqueuing] = useState(false);
+  // Edit lock defaults to locked so users don't accidentally overwrite lyrics while singing
+  const [lyricsLocked, setLyricsLocked] = useState(true);
+
+  const busy = enqueuing || isGeneratingLrc;
+
+  // Lock lyrics editor by default when switching to a song that already has lyrics
+  useEffect(() => {
+    setLyricsLocked(Boolean(selectedSong?.config?.lrcText?.trim()));
+  }, [selectedSong?.name]);
 
   const handleGenerateLrc = async () => {
-    if (!selectedSong || generatingLrc) return;
-    setGeneratingLrc(true);
-    setProgress(1);
+    if (!selectedSong || busy) return;
+    setEnqueuing(true);
     setStatusMessage(t(locale, 'generatingLrc'));
     try {
-      const { lrcText } = await window.electronAPI.generateSongLrc(selectedSong.name, {
-        model: globalConfig.whisperModel || 'Xenova/whisper-base',
+      await window.electronAPI.generateSongLrc(selectedSong.name, {
+        model: globalConfig.whisperModel || 'onnx-community/whisper-small',
         language: globalConfig.lrcLanguage || 'auto'
       });
-      if (lrcText && lrcText.trim()) {
-        updateConfig({ lrcText });
-        setEditingLrc(false);
-        setStatusMessage(t(locale, 'lrcGenerated'));
-      } else {
-        setStatusMessage(t(locale, 'lrcEmpty'));
-      }
     } catch (err: any) {
       setStatusMessage(err?.message || t(locale, 'errorOccurred'));
     } finally {
-      setGeneratingLrc(false);
-      setProgress(0);
+      setEnqueuing(false);
     }
   };
 
   useEffect(() => {
-    lastActiveIdxRef.current = -2;
     lastScrolledTimeRef.current = -1;
 
     const updateLoop = () => {
       const current = currentTimeRef.current;
 
       if (
-        activeTab === 'notes' &&
         songConfig.autoScroll &&
-        noteRef.current &&
         duration > 0 &&
         (playing || current !== lastScrolledTimeRef.current)
       ) {
         const ratio = Math.max(0, Math.min(1, current / duration));
-        const tot = noteRef.current.scrollHeight - noteRef.current.clientHeight;
-        if (tot > 0) {
-          noteRef.current.scrollTop = tot * ratio;
+        if (activeTab === 'notes' && noteRef.current) {
+          const tot = noteRef.current.scrollHeight - noteRef.current.clientHeight;
+          if (tot > 0) noteRef.current.scrollTop = tot * ratio;
+        } else if (activeTab === 'lyrics' && lyricsLocked && lrcTextareaRef.current) {
+          const tot = lrcTextareaRef.current.scrollHeight - lrcTextareaRef.current.clientHeight;
+          if (tot > 0) lrcTextareaRef.current.scrollTop = tot * ratio;
         }
         lastScrolledTimeRef.current = current;
-      }
-
-      if (activeTab === 'lyrics' && !editingLrc && lyricsContainerRef.current) {
-        const container = lyricsContainerRef.current;
-        let activeIdx = -1;
-        for (let i = 0; i < parsedLyrics.length; i++) {
-          if (current >= parsedLyrics[i].time) {
-            activeIdx = i;
-          } else {
-            break;
-          }
-        }
-
-        if (activeIdx !== lastActiveIdxRef.current) {
-          const prevIdx = lastActiveIdxRef.current;
-          if (prevIdx >= 0 && prevIdx < container.children.length) {
-            const prevEl = container.children[prevIdx] as HTMLElement;
-            prevEl.style.fontSize = '1rem';
-            prevEl.style.fontWeight = 'normal';
-            prevEl.style.color = 'var(--muted)';
-          } else if (prevIdx === -2) {
-            for (let i = 0; i < container.children.length; i++) {
-              const el = container.children[i] as HTMLElement;
-              el.style.fontSize = '1rem';
-              el.style.fontWeight = 'normal';
-              el.style.color = 'var(--muted)';
-            }
-          }
-
-          if (activeIdx >= 0 && activeIdx < container.children.length) {
-            const activeEl = container.children[activeIdx] as HTMLElement;
-            activeEl.style.fontSize = '1.25rem';
-            activeEl.style.fontWeight = 'bold';
-            activeEl.style.color = '#a78bfa';
-
-            if (songConfig.autoScroll) {
-              const top = activeEl.offsetTop - container.clientHeight / 2 + activeEl.clientHeight / 2;
-              container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-            }
-          }
-
-          lastActiveIdxRef.current = activeIdx;
-        }
       }
 
       animationFrameRef.current = requestAnimationFrame(updateLoop);
@@ -144,7 +93,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
     return () => {
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
-  }, [playing, songConfig.autoScroll, duration, activeTab, editingLrc, parsedLyrics, currentTimeRef]);
+  }, [playing, songConfig.autoScroll, duration, activeTab, lyricsLocked, currentTimeRef]);
 
   return (
     <>
@@ -172,23 +121,24 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
       </div>
 
       {activeTab === 'lyrics' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <select
               title={t(locale, 'whisperModel')}
-              value={globalConfig.whisperModel || 'Xenova/whisper-base'}
+              value={(globalConfig.whisperModel || 'onnx-community/whisper-small').replace(/^Xenova\//i, 'onnx-community/')}
               onChange={(e) => saveGlobal({ ...globalConfig, whisperModel: e.target.value })}
-              style={{ flex: 1, minWidth: 110, fontSize: '0.8rem', padding: '4px 6px' }}
+              style={{ flex: 1, minWidth: 115, fontSize: '0.8rem', padding: '4px 6px' }}
             >
-              <option value="Xenova/whisper-tiny">Whisper Tiny</option>
-              <option value="Xenova/whisper-base">Whisper Base</option>
-              <option value="Xenova/whisper-small">Whisper Small</option>
+              <option value="onnx-community/whisper-tiny">Whisper Tiny</option>
+              <option value="onnx-community/whisper-base">Whisper Base</option>
+              <option value="onnx-community/whisper-small">Whisper Small</option>
+              <option value="onnx-community/whisper-large-v3-turbo">Whisper Large v3 Turbo</option>
             </select>
             <select
               title={t(locale, 'lrcLanguage')}
               value={globalConfig.lrcLanguage || 'auto'}
               onChange={(e) => saveGlobal({ ...globalConfig, lrcLanguage: e.target.value })}
-              style={{ minWidth: 85, fontSize: '0.8rem', padding: '4px 6px' }}
+              style={{ minWidth: 78, fontSize: '0.8rem', padding: '4px 6px' }}
             >
               <option value="auto">{t(locale, 'langAuto')}</option>
               <option value="zh">中文</option>
@@ -198,66 +148,57 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
             </select>
             <button
               onClick={handleGenerateLrc}
-              disabled={!selectedSong || generatingLrc}
-              style={{ fontSize: '0.8rem', padding: '4px 10px', opacity: !selectedSong || generatingLrc ? 0.5 : 1 }}
+              disabled={!selectedSong || busy}
+              style={{ fontSize: '0.8rem', padding: '4px 10px', opacity: !selectedSong || busy ? 0.5 : 1 }}
             >
-              {generatingLrc ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
+              {busy ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
+            </button>
+            <button
+              onClick={() => setLyricsLocked((prev) => !prev)}
+              title={lyricsLocked ? t(locale, 'unlockToEdit') : t(locale, 'editLocked')}
+              style={{
+                fontSize: '0.8rem',
+                padding: '4px 10px',
+                background: lyricsLocked ? 'rgba(255,255,255,0.06)' : 'rgba(16, 185, 129, 0.22)',
+                borderColor: lyricsLocked ? 'var(--border)' : 'rgba(16, 185, 129, 0.55)',
+                color: lyricsLocked ? 'var(--muted)' : '#34d399'
+              }}
+            >
+              {lyricsLocked ? `🔒 ${t(locale, 'editLocked')}` : `🔓 ${t(locale, 'editUnlocked')}`}
             </button>
           </div>
 
-          {!songConfig.lrcText || editingLrc ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-              <textarea
-                style={{ flex: 1, minHeight: 240 }}
-                value={songConfig.lrcText || ''}
-                onChange={(e) => updateConfig({ lrcText: e.target.value })}
-                placeholder={t(locale, 'lrcPlaceholder')}
-              />
-              <button onClick={() => setEditingLrc(false)}>{t(locale, 'doneEditing')}</button>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
-              <div
-                ref={lyricsContainerRef}
-                style={{
-                  flex: 1,
-                  overflowY: 'auto',
-                  padding: 10,
-                  background: '#0a0d12',
-                  borderRadius: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                  scrollBehavior: 'smooth'
-                }}
-              >
-                {parsedLyrics.map((line, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      textAlign: 'center',
-                      fontSize: '1rem',
-                      fontWeight: 'normal',
-                      color: 'var(--muted)',
-                      transition: 'all 0.2s ease',
-                      padding: '4px 0'
-                    }}
-                  >
-                    {line.text}
-                  </div>
-                ))}
-              </div>
-              <button onClick={() => setEditingLrc(true)}>{t(locale, 'editLyrics')}</button>
-            </div>
-          )}
+          <textarea
+            ref={lrcTextareaRef}
+            readOnly={lyricsLocked}
+            value={songConfig.lrcText || ''}
+            onChange={(e) => updateConfig({ lrcText: e.target.value })}
+            placeholder={lyricsLocked ? t(locale, 'unlockToEdit') : t(locale, 'lrcPlaceholder')}
+            style={{
+              flex: 1,
+              minHeight: 280,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+              fontSize: '0.85rem',
+              lineHeight: 1.55,
+              opacity: lyricsLocked ? 0.82 : 1,
+              cursor: lyricsLocked ? 'default' : 'text',
+              borderColor: lyricsLocked ? 'var(--border)' : 'rgba(16, 185, 129, 0.5)'
+            }}
+          />
         </div>
       ) : (
         <textarea
           ref={noteRef}
           value={songConfig.notes}
           onChange={(event) => updateConfig({ notes: event.target.value })}
-          placeholder={t(locale, 'notes')}
-          style={{ flex: 1, minHeight: 320 }}
+          placeholder={t(locale, 'notesPlaceholder')}
+          style={{
+            flex: 1,
+            minHeight: 320,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+            fontSize: '0.84rem',
+            lineHeight: 1.55
+          }}
         />
       )}
 

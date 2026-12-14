@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { t, Locale } from './i18n';
-import { SongConfig, SongItem, GlobalConfig } from './types';
-import { parseLrc } from './utils/helpers';
+import { SongConfig, SongItem, GlobalConfig, ProcessingJobState } from './types';
 import { useAudioDevices } from './hooks/useAudioDevices';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useSongLibrary } from './hooks/useSongLibrary';
@@ -38,7 +37,9 @@ const defaultSongConfig: SongConfig = {
   instrumentalPitch: 0,
   vocalVolume: 0.95,
   vocalPitch: 0,
+  linkPitchShift: true,
   offsetMs: 0,
+  videoOffsetMs: 0,
   notes: '',
   lrcText: '',
   autoScroll: true,
@@ -52,11 +53,11 @@ const defaultSongConfig: SongConfig = {
 function App() {
   const [locale, setLocale] = useState<Locale>('en-US');
   const [selectedSong, setSelectedSong] = useState<SongItem | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [processingJob, setProcessingJob] = useState<ProcessingJobState | null>(null);
   const [statusMessage, setStatusMessage] = useState(t('en-US', 'statusReady'));
   const { devices, initializeDevices } = useAudioDevices();
   const [activeTab, setActiveTab] = useState<'lyrics' | 'notes'>('lyrics');
-  const [editingLrc, setEditingLrc] = useState(false);
+  const jobClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Refs bridging hooks cleanly without declaration-order or stale-closure bugs
   const setSongConfigRef = useRef<(config: SongConfig) => void>(() => {});
@@ -108,7 +109,6 @@ function App() {
   } = useSongLibrary(
     locale,
     setStatusMessage,
-    setProgress,
     defaultSongConfig,
     selectedSong,
     setSelectedSong,
@@ -154,10 +154,6 @@ function App() {
   seekToRef.current = seekTo;
   currentTimeBridgeRef.current = currentTimeRef;
 
-  const parsedLyrics = useMemo(() => {
-    return parseLrc(songConfig.lrcText || '');
-  }, [songConfig.lrcText]);
-
   const searchResults = useMemo(() => {
     if (!searchTerm.trim()) return songs.slice(0, 5);
     const lower = searchTerm.toLowerCase();
@@ -169,6 +165,9 @@ function App() {
       .slice(0, 5);
   }, [searchTerm, songs]);
 
+  const selectedSongNameRef = useRef<string | null>(null);
+  selectedSongNameRef.current = selectedSong?.name ?? null;
+
   useEffect(() => {
     const init = async () => {
       await initializeDevices();
@@ -177,12 +176,41 @@ function App() {
     };
     init();
 
-    const unsubProgress = window.electronAPI.onProgress((_, data) => setProgress(data.percent));
-    const unsubStatus = window.electronAPI.onStatus((_, data) => setStatusMessage(data.message));
+    const unsubJob = window.electronAPI.onProcessingJob((_, update: ProcessingJobState) => {
+      if (jobClearTimerRef.current) {
+        clearTimeout(jobClearTimerRef.current);
+        jobClearTimerRef.current = null;
+      }
+      setProcessingJob(update);
+
+      if (update.stage === 'done') {
+        if (update.kind === 'lrc') {
+          refreshSongList(update.songName);
+          if (selectedSongNameRef.current === update.songName) {
+            setStatusMessage(
+              update.lrcText && update.lrcText.trim()
+                ? t(localeRef.current, 'lrcGenerated')
+                : t(localeRef.current, 'lrcEmpty')
+            );
+          }
+        } else {
+          // Refresh library list without disturbing whatever song is currently playing
+          refreshSongList();
+          setStatusMessage(update.warning ? update.message : t(localeRef.current, 'statusReady'));
+        }
+        if (update.queuedCount === 0) {
+          jobClearTimerRef.current = setTimeout(() => {
+            setProcessingJob((prev) => (prev?.jobId === update.jobId && prev.stage === 'done' ? null : prev));
+          }, 3000);
+        }
+      } else if (update.stage === 'error') {
+        refreshSongList();
+      }
+    });
 
     return () => {
-      unsubProgress?.();
-      unsubStatus?.();
+      unsubJob?.();
+      if (jobClearTimerRef.current) clearTimeout(jobClearTimerRef.current);
     };
   }, [initializeDevices, loadGlobalConfig, refreshSongList]);
 
@@ -229,8 +257,9 @@ function App() {
         <div className="panel">
           <SongSelector
             locale={locale}
-            progress={progress}
             statusMessage={statusMessage}
+            processingJob={processingJob}
+            dismissProcessingJob={() => setProcessingJob(null)}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             searchResults={searchResults}
@@ -245,9 +274,11 @@ function App() {
           <PlaybackControls
             locale={locale}
             playing={playing}
+            hasVideo={Boolean(selectedSong?.hasVideo)}
             currentTimeRef={currentTimeRef}
             duration={duration}
             offsetMs={songConfig.offsetMs}
+            videoOffsetMs={songConfig.videoOffsetMs || 0}
             startPlayback={startPlayback}
             pausePlayback={pausePlayback}
             seekTo={seekTo}
@@ -294,12 +325,15 @@ function App() {
             songConfig={songConfig}
             updateConfig={updateConfig}
             setStatusMessage={setStatusMessage}
-            setProgress={setProgress}
+            isGeneratingLrc={Boolean(
+              processingJob &&
+                processingJob.kind === 'lrc' &&
+                processingJob.songName === selectedSong?.name &&
+                processingJob.stage !== 'done' &&
+                processingJob.stage !== 'error'
+            )}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            editingLrc={editingLrc}
-            setEditingLrc={setEditingLrc}
-            parsedLyrics={parsedLyrics}
             currentTimeRef={currentTimeRef}
             duration={duration}
           />

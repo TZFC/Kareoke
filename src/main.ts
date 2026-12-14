@@ -7,6 +7,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import ffmpegStatic from 'ffmpeg-static';
 import { autoUpdater } from 'electron-updater';
 import { registerIpcHandlers } from './ipcHandlers';
+import { processingQueue } from './processingQueue';
 
 const logFilePath = app.isPackaged
   ? path.join(app.getPath('userData'), 'peachy-kareoke.log')
@@ -28,8 +29,9 @@ log.info('Application Starting...');
 autoUpdater.logger = log;
 (autoUpdater.logger as any).transports.file.level = 'info';
 
+let resolvedFfmpegPath = '';
 if (ffmpegStatic) {
-  let resolvedFfmpegPath = ffmpegStatic;
+  resolvedFfmpegPath = ffmpegStatic;
   if (app.isPackaged && resolvedFfmpegPath.includes('app.asar')) {
     const unpackedPath = resolvedFfmpegPath.replace('app.asar', 'app.asar.unpacked');
     if (existsSync(unpackedPath)) {
@@ -122,6 +124,7 @@ registerIpcHandlers({
   videoDir,
   configDir,
   globalConfigPath,
+  ffmpegPath: resolvedFfmpegPath,
   ensureDirectories
 });
 
@@ -234,6 +237,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('will-quit', () => {
+  processingQueue.shutdown();
   if (mediaServer) {
     mediaServer.close();
     mediaServer = null;

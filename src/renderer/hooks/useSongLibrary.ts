@@ -5,7 +5,6 @@ import { t } from '../i18n';
 export const useSongLibrary = (
   locale: string,
   setStatusMessage: (msg: string) => void,
-  setProgress: (progress: number) => void,
   defaultSongConfig: SongConfig,
   selectedSong: SongItem | null,
   setSelectedSong: (song: SongItem | null) => void,
@@ -14,22 +13,24 @@ export const useSongLibrary = (
 ) => {
   const [songs, setSongs] = useState<SongItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const processingRef = useRef(false);
   const selectedSongRef = useRef(selectedSong);
   selectedSongRef.current = selectedSong;
 
-  const refreshSongList = useCallback(async () => {
-    const list = await window.electronAPI.loadSongList();
-    setSongs(list);
-    const current = selectedSongRef.current;
-    if (current) {
-      const matched = list.find((song) => song.name === current.name);
-      if (matched) {
-        setSelectedSong(matched);
-        setSongConfig({ ...defaultSongConfig, ...(matched.config || {}) });
+  const refreshSongList = useCallback(
+    async (syncSelectedSongName?: string) => {
+      const list = await window.electronAPI.loadSongList();
+      setSongs(list);
+      const current = selectedSongRef.current;
+      if (current && (!syncSelectedSongName || syncSelectedSongName === current.name)) {
+        const matched = list.find((song) => song.name === current.name);
+        if (matched && syncSelectedSongName) {
+          setSelectedSong(matched);
+          setSongConfig({ ...defaultSongConfig, ...(matched.config || {}) });
+        }
       }
-    }
-  }, [defaultSongConfig, setSelectedSong, setSongConfig]);
+    },
+    [defaultSongConfig, setSelectedSong, setSongConfig]
+  );
 
   const handleDeleteSong = useCallback(
     async (e: React.MouseEvent, songName: string) => {
@@ -56,36 +57,35 @@ export const useSongLibrary = (
         window.electronAPI.log('info', `User input: Renamed song "${song.name}" to "${newName.trim()}"`);
         const updatedConfig = { ...defaultSongConfig, ...(song.config || {}), displayName: newName.trim() };
         await window.electronAPI.saveSongConfig(song.name, updatedConfig);
-        await refreshSongList();
+        await refreshSongList(song.name);
       }
     },
     [locale, defaultSongConfig, refreshSongList]
   );
 
+  // Non-blocking drop: queues one or more files onto the background worker immediately
   const onDrop = useCallback(
     async (event: React.DragEvent<HTMLDivElement>) => {
       event.preventDefault();
-      if (processingRef.current) return;
       if (event.dataTransfer.files.length === 0) return;
-      const file = event.dataTransfer.files[0];
-      const filePath = (file as any)?.path;
-      if (!filePath) return;
 
-      processingRef.current = true;
-      setProgress(1);
-      setStatusMessage(t(locale, 'processing'));
-      try {
-        await window.electronAPI.processFile(filePath);
-        await refreshSongList();
-        setStatusMessage(t(locale, 'statusReady'));
-      } catch (e: any) {
-        setStatusMessage(e?.message || t(locale, 'errorOccurred'));
-      } finally {
-        processingRef.current = false;
-        setProgress(0);
+      const droppedFiles = Array.from(event.dataTransfer.files);
+      for (const file of droppedFiles) {
+        const filePath = (file as any)?.path;
+        if (!filePath) continue;
+        try {
+          await window.electronAPI.processFile(filePath);
+          setStatusMessage(t(locale, 'queuedForProcessing'));
+        } catch (e: any) {
+          if (e?.message !== 'Cancelled') {
+            setStatusMessage(e?.message || t(locale, 'errorOccurred'));
+          }
+        }
       }
+      // Refresh list immediately so newly queued songs appear (marked as processing until done)
+      await refreshSongList();
     },
-    [locale, refreshSongList, setProgress, setStatusMessage]
+    [locale, refreshSongList, setStatusMessage]
   );
 
   return {

@@ -1,26 +1,31 @@
 import React from 'react';
 import { t } from '../i18n';
 import { formatTime } from '../utils/helpers';
+import { SongConfig } from '../types';
 import { EditableNumber } from './EditableNumber';
 
 interface PlaybackControlsProps {
   locale: string;
   playing: boolean;
+  hasVideo: boolean;
   currentTimeRef: React.MutableRefObject<number>;
   duration: number;
   offsetMs: number;
+  videoOffsetMs: number;
   startPlayback: () => void;
   pausePlayback: () => void;
   seekTo: (time: number) => void;
-  updateConfig: (changes: { offsetMs: number }) => void;
+  updateConfig: (changes: Partial<SongConfig>) => void;
 }
 
 export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   locale,
   playing,
+  hasVideo,
   currentTimeRef,
   duration,
   offsetMs,
+  videoOffsetMs,
   startPlayback,
   pausePlayback,
   seekTo,
@@ -122,10 +127,12 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
         </button>
         <button onClick={() => seekTo(0)}>{t(locale, 'reset')}</button>
       </div>
-      <label className="range-label" style={{ marginTop: 10 }}>
+
+      {/* Vocal Guide Lead Offset (compensates for reactive singing delay) */}
+      <label className="range-label" style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
           <span>
-            {t(locale, 'offsetMs')}:
+            {t(locale, 'offsetMs')}:{' '}
             <EditableNumber
               value={offsetMs}
               onChange={(val) => updateConfig({ offsetMs: Math.round(val) })}
@@ -143,6 +150,9 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             {t(locale, 'reset')}
           </button>
         </div>
+        <span style={{ fontSize: '0.74rem', opacity: 0.72, lineHeight: 1.35 }}>
+          {t(locale, 'offsetHint')}
+        </span>
         <input
           type="range"
           min="-1000"
@@ -152,6 +162,47 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
           onChange={(e) => updateConfig({ offsetMs: Number(e.target.value) })}
         />
       </label>
+
+      {/* Video Lead Offset (pulls video ahead so burned-in MV lyrics show early) */}
+      {hasVideo && (
+        <label className="range-label" style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <span>
+              {t(locale, 'videoOffsetMs')}:{' '}
+              <EditableNumber
+                value={videoOffsetMs}
+                onChange={(val) => updateConfig({ videoOffsetMs: Math.round(val) })}
+                toFixed={0}
+                suffix=" ms"
+                min={-1000}
+                max={3000}
+              />
+              {videoOffsetMs > 0
+                ? ` (${t(locale, 'videoAhead')})`
+                : videoOffsetMs < 0
+                  ? ` (${t(locale, 'videoBehind')})`
+                  : ` (${t(locale, 'inSync')})`}
+            </span>
+            <button
+              onClick={() => updateConfig({ videoOffsetMs: 0 })}
+              style={{ fontSize: '0.75rem', padding: '2px 6px', opacity: 0.8 }}
+            >
+              {t(locale, 'reset')}
+            </button>
+          </div>
+          <span style={{ fontSize: '0.74rem', opacity: 0.72, lineHeight: 1.35 }}>
+            {t(locale, 'videoOffsetHint')}
+          </span>
+          <input
+            type="range"
+            min="-1000"
+            max="3000"
+            step="50"
+            value={videoOffsetMs}
+            onChange={(e) => updateConfig({ videoOffsetMs: Number(e.target.value) })}
+          />
+        </label>
+      )}
     </div>
   );
 };

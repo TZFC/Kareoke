@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs/promises';
+import * as os from 'os';
 import { existsSync } from 'fs';
-import { app } from 'electron';
 import ffmpeg from 'fluent-ffmpeg';
 
 const LRC_TIMESTAMP_REGEX = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
@@ -54,7 +54,7 @@ export async function findSidecarLrc(audioFilePath: string): Promise<string | nu
  * Returns LRC text only if the embedded tag already contains valid LRC timestamps.
  */
 export async function extractEmbeddedLrc(audioFilePath: string): Promise<string | null> {
-  const tempMetaPath = path.join(app.getPath('temp'), `peachy_meta_${Date.now()}.txt`);
+  const tempMetaPath = path.join(os.tmpdir(), `peachy_meta_${Date.now()}.txt`);
   try {
     await new Promise<void>((resolve, reject) => {
       ffmpeg(audioFilePath)

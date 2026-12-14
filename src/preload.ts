@@ -17,5 +17,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('processing-status', callback);
     return () => ipcRenderer.removeListener('processing-status', callback);
   },
+  onProcessingJob: (callback: (event: any, data: any) => void) => {
+    ipcRenderer.on('processing-job-update', callback);
+    return () => ipcRenderer.removeListener('processing-job-update', callback);
+  },
   log: (level: string, message: string) => ipcRenderer.send('log-message', level, message)
 });

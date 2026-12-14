@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { KaraokeLine, computeKaraokeState } from '../utils/karaokeLyrics';
 
@@ -9,8 +9,21 @@ interface KaraokeLyricsViewProps {
   currentTimeRef: React.MutableRefObject<number>;
 }
 
+const PAST_LINES_COUNT = 2;
 const SUNG_COLOR = '#38bdf8'; // bright karaoke blue (already sung)
 const UNSUNG_COLOR = '#ffffff'; // crisp white (not sung yet)
+
+function resetLineTokensColor(tokenElements: Array<HTMLSpanElement | null> | undefined, color: string) {
+  if (!tokenElements) return;
+  for (let i = 0; i < tokenElements.length; i++) {
+    const el = tokenElements[i];
+    if (!el) continue;
+    el.style.backgroundImage = 'none';
+    el.style.webkitBackgroundClip = 'initial';
+    el.style.backgroundClip = 'initial';
+    el.style.color = color;
+  }
+}
 
 export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   locale,
@@ -20,24 +33,86 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
 }) => {
   const [primaryIndex, setPrimaryIndex] = useState<number>(() => (lines.length > 0 ? 0 : -1));
   const primaryIndexRef = useRef(primaryIndex);
-  const tokenRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const hasMountedPositionRef = useRef(false);
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const tokenRefsMatrix = useRef<Array<Array<HTMLSpanElement | null>>>([]);
+
   const countdownWrapRef = useRef<HTMLDivElement | null>(null);
   const countdownFillRef = useRef<HTMLDivElement | null>(null);
   const countdownLabelRef = useRef<HTMLSpanElement | null>(null);
 
+  const clampedUpcoming = Math.max(1, Math.min(8, upcomingCount));
+
+  // Reset initial scroll anchor when song lyrics change
   useEffect(() => {
+    hasMountedPositionRef.current = false;
     const initial = computeKaraokeState(lines, currentTimeRef.current);
     primaryIndexRef.current = initial.primaryIndex;
     setPrimaryIndex(initial.primaryIndex);
   }, [lines, currentTimeRef]);
 
+  // Smoothly scroll the lyrics track so the active line glides to a fixed anchor position
+  const updateTrackPosition = (instant = false) => {
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    const safeIdx = primaryIndexRef.current >= 0 ? primaryIndexRef.current : 0;
+    const activeEl = lineRefs.current[safeIdx];
+    if (!viewport || !track || !activeEl) return;
+
+    const viewportHeight = viewport.clientHeight;
+    if (viewportHeight <= 0) return;
+
+    // Place the active line at a steady anchor leaving room for 2 past lines above and N upcoming lines below
+    const totalSlots = PAST_LINES_COUNT + 1 + clampedUpcoming;
+    const anchorRatio = Math.max(0.32, Math.min(0.46, (PAST_LINES_COUNT + 0.5) / totalSlots));
+    const anchorY = viewportHeight * anchorRatio;
+    const lineCenterY = activeEl.offsetTop + activeEl.offsetHeight / 2;
+    const translateY = anchorY - lineCenterY;
+
+    if (instant) {
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0)`;
+      // Force reflow before re-enabling smooth transition
+      void track.offsetHeight;
+      track.style.transition = '';
+    } else {
+      track.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0)`;
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (lines.length === 0) return;
+    const isInitial = !hasMountedPositionRef.current;
+    updateTrackPosition(isInitial);
+    hasMountedPositionRef.current = true;
+  }, [primaryIndex, lines, clampedUpcoming]);
+
+  // Re-center immediately when viewport resizes (e.g., entering/exiting fullscreen)
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      updateTrackPosition(true);
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [lines, clampedUpcoming]);
+
+  // 60fps direct-DOM word sweep + shrinking countdown bar
   useEffect(() => {
     let frameId: number | null = null;
+    let lastColoredIdx = -1;
 
-    const applyTokenFill = (line: KaraokeLine | undefined, progress: number) => {
-      if (!line) return;
+    const applyTokenFill = (lineIdx: number, progress: number) => {
+      const line = lines[lineIdx];
+      const tokenEls = tokenRefsMatrix.current[lineIdx];
+      if (!line || !tokenEls) return;
+
       for (let i = 0; i < line.tokens.length; i++) {
-        const el = tokenRefs.current[i];
+        const el = tokenEls[i];
         if (!el) continue;
         const tok = line.tokens[i];
 
@@ -66,12 +141,31 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
       const state = computeKaraokeState(lines, currentTimeRef.current);
 
       if (state.primaryIndex !== primaryIndexRef.current) {
+        const prevIdx = primaryIndexRef.current;
         primaryIndexRef.current = state.primaryIndex;
         setPrimaryIndex(state.primaryIndex);
+
+        // Cleanly set color of any line we just left (blue if now past, white if seeked backwards)
+        if (prevIdx >= 0 && prevIdx !== state.primaryIndex) {
+          const targetColor = prevIdx < state.primaryIndex ? SUNG_COLOR : UNSUNG_COLOR;
+          resetLineTokensColor(tokenRefsMatrix.current[prevIdx], targetColor);
+        }
       }
 
-      const activeLine = state.primaryIndex >= 0 ? lines[state.primaryIndex] : undefined;
-      applyTokenFill(activeLine, state.isSinging ? state.lineProgress : 0);
+      if (state.primaryIndex >= 0) {
+        if (lastColoredIdx !== state.primaryIndex) {
+          // Ensure all lines before primaryIndex are solid sung blue and all after are solid unsung white
+          for (let i = 0; i < lines.length; i++) {
+            if (i < state.primaryIndex) {
+              resetLineTokensColor(tokenRefsMatrix.current[i], SUNG_COLOR);
+            } else if (i > state.primaryIndex) {
+              resetLineTokensColor(tokenRefsMatrix.current[i], UNSUNG_COLOR);
+            }
+          }
+          lastColoredIdx = state.primaryIndex;
+        }
+        applyTokenFill(state.primaryIndex, state.isSinging ? state.lineProgress : 0);
+      }
 
       if (countdownWrapRef.current && countdownFillRef.current && countdownLabelRef.current) {
         if (state.countdown && state.countdown.active) {
@@ -115,15 +209,10 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
   }
 
   const safePrimary = primaryIndex >= 0 ? primaryIndex : 0;
-  const primaryLine = lines[safePrimary];
-  const clampedUpcoming = Math.max(0, Math.min(8, upcomingCount));
-  const upcomingLines = lines.slice(safePrimary + 1, safePrimary + 1 + clampedUpcoming);
-
-  // Reset token refs array length to match current line
-  tokenRefs.current = tokenRefs.current.slice(0, primaryLine?.tokens.length || 0);
 
   return (
     <div className="karaoke-stage-lyrics">
+      {/* Dedicated fixed countdown header so appearing/disappearing never shifts lyric lines */}
       <div ref={countdownWrapRef} className="karaoke-countdown" style={{ opacity: 0, visibility: 'hidden' }}>
         <div className="karaoke-countdown-header">
           <span>{t(locale, 'karaokeGetReady')}</span>
@@ -134,33 +223,63 @@ export const KaraokeLyricsView: React.FC<KaraokeLyricsViewProps> = ({
         </div>
       </div>
 
-      <div className="karaoke-current-line" key={primaryLine?.index ?? -1}>
-        {primaryLine?.tokens.map((tok, idx) => (
-          <span
-            key={idx}
-            ref={(el) => {
-              tokenRefs.current[idx] = el;
-            }}
-            className="karaoke-token"
-          >
-            {tok.text}
-          </span>
-        ))}
-      </div>
+      <div ref={viewportRef} className="karaoke-scroll-viewport">
+        <div ref={trackRef} className="karaoke-scroll-track">
+          {lines.map((line, lineIdx) => {
+            const delta = lineIdx - safePrimary;
+            let opacity = 0;
+            let roleClass = 'is-hidden';
 
-      {upcomingLines.length > 0 && (
-        <div className="karaoke-upcoming-list">
-          {upcomingLines.map((line, i) => (
-            <div
-              key={line.index}
-              className="karaoke-upcoming-line"
-              style={{ opacity: Math.max(0.28, 0.72 - i * 0.14) }}
-            >
-              {line.text}
-            </div>
-          ))}
+            if (delta === 0) {
+              opacity = 1;
+              roleClass = 'is-current';
+            } else if (delta < 0 && delta >= -PAST_LINES_COUNT) {
+              // Keep 2 lines of past lyrics visible above the current line
+              opacity = delta === -1 ? 0.45 : 0.24;
+              roleClass = 'is-past';
+            } else if (delta > 0 && delta <= clampedUpcoming) {
+              // Show upcoming N lines below the current line
+              opacity = Math.max(0.24, 0.72 - (delta - 1) * 0.14);
+              roleClass = 'is-upcoming';
+            }
+
+            if (!tokenRefsMatrix.current[lineIdx]) {
+              tokenRefsMatrix.current[lineIdx] = [];
+            }
+
+            return (
+              <div
+                key={line.index}
+                ref={(el) => {
+                  lineRefs.current[lineIdx] = el;
+                }}
+                className={`karaoke-line-item ${roleClass}`}
+                style={{ opacity }}
+              >
+                {line.tokens.map((tok, tokIdx) => (
+                  <span
+                    key={tokIdx}
+                    ref={(el) => {
+                      if (el) {
+                        if (!tokenRefsMatrix.current[lineIdx]) {
+                          tokenRefsMatrix.current[lineIdx] = [];
+                        }
+                        tokenRefsMatrix.current[lineIdx][tokIdx] = el;
+                      } else if (tokenRefsMatrix.current[lineIdx]) {
+                        tokenRefsMatrix.current[lineIdx][tokIdx] = null;
+                      }
+                    }}
+                    className="karaoke-token"
+                    style={{ color: delta < 0 ? SUNG_COLOR : UNSUNG_COLOR }}
+                  >
+                    {tok.text}
+                  </span>
+                ))}
+              </div>
+            );
+          })}
         </div>
-      )}
+      </div>
     </div>
   );
 };

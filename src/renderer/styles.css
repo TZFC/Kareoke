@@ -446,30 +446,41 @@ textarea {
 }
 
 .karaoke-stage-lyrics {
+  position: relative;
   width: 100%;
   height: 100%;
-  padding: 24px 32px;
+  padding: 14px 28px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
   text-align: center;
+  overflow: hidden;
 }
 
 .karaoke-countdown {
-  width: min(360px, 80%);
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: min(360px, 78%);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  transition: opacity 0.18s ease;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(9, 13, 20, 0.78);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  transition: opacity 0.2s ease;
+  pointer-events: none;
 }
 
 .karaoke-countdown-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -483,7 +494,7 @@ textarea {
 
 .karaoke-countdown-track {
   width: 100%;
-  height: 8px;
+  height: 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
@@ -496,18 +507,65 @@ textarea {
   background: linear-gradient(90deg, #818cf8, #38bdf8);
 }
 
-.karaoke-current-line {
-  font-size: clamp(1.45rem, 2.6vw, 2.35rem);
-  font-weight: 800;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
-  max-width: 92%;
-  word-break: break-word;
-  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.65);
+.karaoke-scroll-viewport {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.9) 14%,
+    #000000 28%,
+    #000000 78%,
+    rgba(0, 0, 0, 0.85) 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.9) 14%,
+    #000000 28%,
+    #000000 78%,
+    rgba(0, 0, 0, 0.85) 90%,
+    transparent 100%
+  );
 }
 
-.karaoke-stage-panel.is-fullscreen .karaoke-current-line {
-  font-size: clamp(2.2rem, 4vw, 3.6rem);
+.karaoke-scroll-track {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  will-change: transform;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Uniform typography across past, current, and upcoming lines prevents layout reformatting/reflow */
+.karaoke-line-item {
+  width: 92%;
+  max-width: 92%;
+  font-size: clamp(1.18rem, 1.9vw, 1.65rem);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  word-break: break-word;
+  transition: opacity 0.35s ease, text-shadow 0.35s ease;
+}
+
+.karaoke-stage-panel.is-fullscreen .karaoke-line-item {
+  font-size: clamp(1.8rem, 3.1vw, 2.75rem);
+}
+
+.karaoke-line-item.is-current {
+  text-shadow: 0 3px 18px rgba(56, 189, 248, 0.32), 0 2px 12px rgba(0, 0, 0, 0.75);
+}
+
+.karaoke-line-item.is-hidden {
+  pointer-events: none;
 }
 
 .karaoke-token {
@@ -516,22 +574,127 @@ textarea {
   white-space: pre-wrap;
 }
 
-.karaoke-upcoming-list {
+/* Compact Background Processing Progress Bar */
+.bg-job-card {
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.bg-job-card.is-error {
+  border-color: rgba(239, 68, 68, 0.6);
+}
+
+.bg-job-header {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  max-width: 88%;
+  font-size: 0.82rem;
 }
 
-.karaoke-upcoming-line {
-  font-size: clamp(0.95rem, 1.4vw, 1.2rem);
-  font-weight: 500;
-  line-height: 1.35;
-  color: #e2e8f0;
-  transition: opacity 0.2s ease;
+.bg-job-title {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.karaoke-stage-panel.is-fullscreen .karaoke-upcoming-line {
-  font-size: clamp(1.3rem, 2.2vw, 1.9rem);
+.bg-job-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bg-job-queue-badge {
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.22);
+  color: #c4b5fd;
+}
+
+.bg-job-percent {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.bg-job-dismiss {
+  padding: 0 6px;
+  line-height: 1.2;
+  font-size: 0.9rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.bg-job-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.bg-job-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #38bdf8);
+  transition: width 0.25s ease;
+}
+
+.bg-job-fill.is-done {
+  background: var(--success);
+}
+
+.bg-job-fill.is-error {
+  background: var(--danger);
+}
+
+.bg-job-checkpoints {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.bg-checkpoint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bg-checkpoint-icon {
+  font-size: 0.75rem;
+}
+
+.bg-checkpoint.is-active {
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.bg-checkpoint.is-done {
+  color: var(--success);
+}
+
+.bg-checkpoint.is-error {
+  color: var(--danger);
+}
+
+.bg-checkpoint-sep {
+  opacity: 0.45;
+}
+
+.bg-job-error-msg {
+  font-size: 0.76rem;
+  color: var(--danger);
+  word-break: break-word;
 }

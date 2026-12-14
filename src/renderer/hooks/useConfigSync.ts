@@ -25,7 +25,7 @@ export const useConfigSync = (
     micAutoTune: false,
     routeMicToAudience: true,
     routeMicToMonitor: false,
-    whisperModel: 'Xenova/whisper-base',
+    whisperModel: 'onnx-community/whisper-small',
     lrcLanguage: 'auto',
     karaokeUpcomingLines: 3,
     language: 'en-US'

@@ -6,7 +6,9 @@ export type SongConfig = {
   instrumentalPitch: number;
   vocalVolume: number;
   vocalPitch: number;
+  linkPitchShift?: boolean;
   offsetMs: number;
+  videoOffsetMs?: number;
   notes: string;
   lrcText?: string;
   autoScroll: boolean;
@@ -25,7 +27,21 @@ export type SongItem = {
   instrumentalPath: string;
   hasVideo?: boolean;
   videoPath?: string | null;
+  ready?: boolean;
   config: SongConfig | null;
+};
+
+export type ProcessingJobState = {
+  jobId: string;
+  songName: string;
+  kind: 'import' | 'lrc';
+  stage: 'queued' | 'separation' | 'lyrics' | 'done' | 'error';
+  percent: number;
+  message: string;
+  queuedCount: number;
+  lrcText?: string;
+  warning?: string;
+  error?: string;
 };
 
 export type GlobalConfig = {

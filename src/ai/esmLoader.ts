@@ -1,7 +1,6 @@
 import * as path from 'path';
 import { existsSync } from 'fs';
 import { pathToFileURL } from 'url';
-import { app } from 'electron';
 
 // Native dynamic import wrapper that TypeScript will NOT downlevel to require() in CommonJS builds.
 export const nativeImport = new Function(
@@ -9,20 +8,38 @@ export const nativeImport = new Function(
   'return import(specifier);'
 ) as (specifier: string) => Promise<any>;
 
+function getElectronAppSafe(): { isPackaged?: boolean; getAppPath?: () => string } | null {
+  try {
+    // Only present in Electron main process; absent in utilityProcess or plain Node
+    if (process.type === 'browser') {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      return require('electron')?.app ?? null;
+    }
+  } catch {
+    // ignore outside Electron main
+  }
+  return null;
+}
+
 /**
- * Resolves a file inside node_modules across dev, compiled dist/, and packaged ASAR builds.
+ * Resolves a file inside node_modules across dev, compiled dist/, utilityProcess, and packaged ASAR builds.
  */
 export function resolveNodeModuleFile(relativeModulePath: string): string {
   const candidates: string[] = [];
+  const electronApp = getElectronAppSafe();
+  const isPackaged =
+    process.env.PEACHY_IS_PACKAGED === '1' || Boolean(electronApp?.isPackaged);
+  const resourcesPath = process.env.PEACHY_RESOURCES_PATH || process.resourcesPath;
+  const appPath = process.env.PEACHY_APP_PATH || electronApp?.getAppPath?.();
 
-  if (app && app.isPackaged) {
+  if (isPackaged && resourcesPath) {
     candidates.push(
-      path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', relativeModulePath)
+      path.join(resourcesPath, 'app.asar.unpacked', 'node_modules', relativeModulePath)
     );
   }
 
-  if (app && typeof app.getAppPath === 'function') {
-    candidates.push(path.join(app.getAppPath(), 'node_modules', relativeModulePath));
+  if (appPath) {
+    candidates.push(path.join(appPath, 'node_modules', relativeModulePath));
   }
 
   // dist/ai -> project root is two levels up

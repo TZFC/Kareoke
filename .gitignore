@@ -9,6 +9,7 @@ node_modules/
 
 # application data
 PeachyKareoke/
+test_input/
 
 # logs
 npm-debug.log*

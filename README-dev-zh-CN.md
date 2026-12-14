@@ -13,11 +13,12 @@ Node.js 后端，负责处理繁重的工作、文件处理和 AI 推理。
 - **ESM 模块加载器 (`src/ai/esmLoader.ts`)：** 为 Electron CommonJS 主进程提供原生 ESM 动态导入与兼容 ASAR 打包的路径解析能力。
 - **AI 提取伴奏 (`src/ai/separateStems.ts`)：** 使用 `demucs` 包加载 ONNX HTDemucs 模型，将音频分离为伴奏和人声轨。
 - **本地媒体 HTTP 服务 (`src/main.ts`)：** 在本地回环地址提供分离音轨与视频文件流式传输，支持自动 MIME 识别和 HTTP `Range` (`206 Partial Content`) 请求，实现流畅的 `<video>` 进度跳转。
-- **歌曲导入与处理 (`src/songProcessing.ts`)：** 支持音频与视频输入，为非浏览器原生视频容器生成兼容 MP4 副本，并编排传统 LRC 检测、FFmpeg 提取、Demucs 音轨分离、Whisper 歌词生成与 Basic Pitch 简谱提取。
+- **后台处理队列与工作进程 (`src/processingQueue.ts`, `src/processingWorker.ts`)：** 通过独立的 Electron `utilityProcess` 与 FIFO 任务队列执行耗时的 FFmpeg、Demucs、Whisper 和 Basic Pitch 推理任务，确保导入期间主进程、本地媒体服务与渲染界面完全不卡顿。
+- **歌曲导入接收 (`src/songProcessing.ts`)：** 校验音视频输入、处理重名提示、复制源文件并立即将任务推入后台工作队列。
 - **传统 LRC 提取 (`src/ai/lrcMetadata.ts`)：** 在回退到 AI 转录之前，优先检查同目录 `.lrc` 侧车文件以及音频内嵌 `ffmetadata` 歌词标签。
-- **人声音轨 VAD 与后处理 (`src/ai/vocalVad.ts`)：** 在 16kHz 人声音轨上运行自适应能量人声活动检测（并在 22 秒内按气息低谷切分），同时过滤 Whisper 幻觉与重复循环文本。
-- **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@xenova/transformers`（默认量化版 `Xenova/whisper-base`，可选 `tiny` / `small`，本地缓存于 `userData/models`）逐段转录人声短语并生成带精准时间轴的 `.lrc` 文本。
-- **AI 生成简谱 (`src/ai/generateNMN.ts`)：** 使用 `@spotify/basic-pitch` 配合本地文件系统 TFJS `IOHandler` 评估 22050Hz 单声道人声轨，提取 MIDI 音高并将其映射到简谱记号。
+- **人声音轨 VAD 与哼唱/幻觉过滤 (`src/ai/vocalVad.ts`, `src/ai/lrcPostProcess.ts`)：** 16kHz 人声音轨自适应能量 VAD 配合声学哼唱分类（高频辅音能量比、95 分位过零率、音节能量调制），以及 gzip 压缩比（`> 2.4`）、语速合理性、纯语气词、多语言黑名单和异常语种孤立行裁剪。
+- **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@huggingface/transformers` v4（默认量化版 `onnx-community/whisper-small`，可选 `tiny` / `base` / `whisper-large-v3-turbo`，本地缓存于 `userData/models`），内置整曲语言自动检测、逐段 `<|nocaptions|>` (`no_speech_prob`) 门控与防循环解码参数（`condition_on_previous_text: false`、`no_repeat_ngram_size: 4`）。
+- **AI 生成简谱 (`src/ai/generateNMN.ts`)：** 使用 `@spotify/basic-pitch` 配合加速的 `@tensorflow/tfjs-backend-wasm`（SIMD/XNNPACK）后端与本地文件系统 TFJS `IOHandler` 评估 22050Hz 单声道人声轨，提取 MIDI 音高并将其映射到简谱记号。
 
 ### 2. 渲染进程 (`src/renderer/App.tsx`)
 React 前端，负责 UI 呈现和 Web Audio API 实时音频处理。逻辑被清晰地模块化为多个自定义 Hook：

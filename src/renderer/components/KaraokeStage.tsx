@@ -45,15 +45,24 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
     [songConfig.lrcText, duration]
   );
 
-  // Synchronize muted <video> playback and scrubbing tightly with Web Audio currentTimeRef
+  const videoOffsetSecRef = useRef((songConfig.videoOffsetMs || 0) / 1000);
+  videoOffsetSecRef.current = (songConfig.videoOffsetMs || 0) / 1000;
+
+  // Synchronize muted <video> playback, scrubbing, and video lead offset tightly with Web Audio currentTimeRef
   useEffect(() => {
     const video = videoRef.current;
     if (!showVideo || !video) return;
 
+    const getTargetVideoTime = () => {
+      const raw = currentTimeRef.current + videoOffsetSecRef.current;
+      const maxDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+      return Math.max(0, Math.min(maxDur, raw));
+    };
+
     const syncImmediately = () => {
       if (video.readyState >= 1 && Number.isFinite(currentTimeRef.current)) {
-        const target = Math.max(0, currentTimeRef.current);
-        if (Math.abs(video.currentTime - target) > 0.15) {
+        const target = getTargetVideoTime();
+        if (Math.abs(video.currentTime - target) > 0.1) {
           video.currentTime = target;
         }
       }
@@ -70,8 +79,8 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
     let frameId: number | null = null;
     const syncLoop = () => {
       if (video.readyState >= 1) {
-        const target = Math.max(0, currentTimeRef.current);
-        const threshold = playing ? 0.25 : 0.08;
+        const target = getTargetVideoTime();
+        const threshold = playing ? 0.2 : 0.06;
         if (Math.abs(video.currentTime - target) > threshold) {
           video.currentTime = target;
         }
@@ -86,7 +95,7 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId);
     };
-  }, [showVideo, playing, videoUrl, currentTimeRef]);
+  }, [showVideo, playing, videoUrl, songConfig.videoOffsetMs, currentTimeRef]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -174,7 +183,8 @@ export const KaraokeStage: React.FC<KaraokeStageProps> = ({
             className="karaoke-video-element"
             onLoadedMetadata={() => {
               if (videoRef.current) {
-                videoRef.current.currentTime = Math.max(0, currentTimeRef.current);
+                const target = Math.max(0, currentTimeRef.current + videoOffsetSecRef.current);
+                videoRef.current.currentTime = Math.min(videoRef.current.duration || target, target);
                 if (playing) videoRef.current.play().catch(() => {});
               }
             }}
