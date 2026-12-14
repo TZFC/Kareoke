@@ -49,6 +49,7 @@
     },
     "files": [
       "dist/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "publish": [
@@ -59,6 +60,7 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ],
@@ -68,7 +70,10 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
     },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**/*",
