@@ -4,9 +4,9 @@ import { GlobalConfig, PanelLayout } from '../types';
 export const DEFAULT_PANEL_LAYOUT: PanelLayout = {
   leftWidth: 260,
   rightWidth: 350,
-  transportHeight: 98,
-  devicesMicHeight: 178,
-  mixStripHeight: 144,
+  transportHeight: 112,
+  devicesMicHeight: 214,
+  mixStripHeight: 176,
   devicesSplit: 0.47,
   mixSplit: 0.59
 };
@@ -193,3 +193,4 @@ export const usePanelLayout = (
 
   return { layout, activeDragKey, startResize, resetAxes };
 };
+
