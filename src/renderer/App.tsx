@@ -5,6 +5,7 @@ import { useAudioDevices } from './hooks/useAudioDevices';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useSongLibrary } from './hooks/useSongLibrary';
 import { useConfigSync } from './hooks/useConfigSync';
+import { usePanelLayout } from './hooks/usePanelLayout';
 
 import { DeviceSelector } from './components/DeviceSelector';
 import { MicEqControls, MicReverbPanel } from './components/MicMixerPanel';
@@ -15,6 +16,7 @@ import { MixerPanel } from './components/MixerPanel';
 import { LyricsNotesPanel, RightPanelTab } from './components/LyricsNotesPanel';
 import { KaraokeStage } from './components/KaraokeStage';
 import { UpdateButton } from './components/UpdateButton';
+import { HorizontalResizeHandle, VerticalResizeHandle } from './components/ResizeHandles';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Global error/rejection catchers
@@ -140,6 +142,10 @@ function App() {
     updateMicParams
   } = useAudioEngine(locale, globalConfig, songConfig, selectedSong, setStatusMessage);
 
+  const { layout, activeDragKey, startResize, resetAxes } = usePanelLayout(globalConfig, saveGlobal);
+  const devicesPanelRef = useRef<HTMLDivElement | null>(null);
+  const mixPanelRef = useRef<HTMLDivElement | null>(null);
+
   clearBuffersRef.current = clearBuffers;
   updateMicParamsRef.current = updateMicParams;
   playingRef.current = playing;
@@ -257,7 +263,12 @@ function App() {
         </div>
       </header>
 
-      <main className="studio-grid">
+      <main
+        className="studio-grid"
+        style={{
+          gridTemplateColumns: `${layout.leftWidth}px 10px minmax(420px, 1fr) 10px ${layout.rightWidth}px`
+        }}
+      >
         <SongSelector
           locale={locale}
           processingJob={processingJob}
@@ -271,6 +282,14 @@ function App() {
           onDragOver={onDragOver}
           handleRenameSong={handleRenameSong}
           handleDeleteSong={handleDeleteSong}
+        />
+
+        <VerticalResizeHandle
+          axis="left"
+          dragKey="left"
+          activeDragKey={activeDragKey}
+          startResize={startResize}
+          resetAxes={resetAxes}
         />
 
         <section className="center-stage-col">
@@ -287,22 +306,45 @@ function App() {
             seekVersion={seekVersion}
           />
 
-          <PlaybackControls
-            locale={locale}
-            playing={playing}
-            hasVideo={Boolean(selectedSong?.hasVideo)}
-            currentTimeRef={currentTimeRef}
-            duration={duration}
-            seekVersion={seekVersion}
-            offsetMs={songConfig.offsetMs}
-            videoOffsetMs={songConfig.videoOffsetMs || 0}
-            startPlayback={startPlayback}
-            pausePlayback={pausePlayback}
-            seekTo={seekTo}
-            updateConfig={updateConfig}
+          <HorizontalResizeHandle
+            axis="stageBottom"
+            activeDragKey={activeDragKey}
+            startResize={startResize}
+            resetAxes={resetAxes}
           />
 
-          <div className="panel devices-mic-panel">
+          <div className="resizable-row-slot" style={{ height: layout.transportHeight }}>
+            <PlaybackControls
+              locale={locale}
+              playing={playing}
+              hasVideo={Boolean(selectedSong?.hasVideo)}
+              currentTimeRef={currentTimeRef}
+              duration={duration}
+              seekVersion={seekVersion}
+              offsetMs={songConfig.offsetMs}
+              videoOffsetMs={songConfig.videoOffsetMs || 0}
+              startPlayback={startPlayback}
+              pausePlayback={pausePlayback}
+              seekTo={seekTo}
+              updateConfig={updateConfig}
+            />
+          </div>
+
+          <HorizontalResizeHandle
+            axis="transportBottom"
+            activeDragKey={activeDragKey}
+            startResize={startResize}
+            resetAxes={resetAxes}
+          />
+
+          <div
+            ref={devicesPanelRef}
+            className="panel devices-mic-panel"
+            style={{
+              height: layout.devicesMicHeight,
+              gridTemplateColumns: `${layout.devicesSplit}fr 10px ${1 - layout.devicesSplit}fr`
+            }}
+          >
             <div className="devices-mic-left">
               <DeviceSelector
                 locale={locale}
@@ -316,6 +358,17 @@ function App() {
                 saveGlobal={saveGlobal}
               />
             </div>
+
+            <VerticalResizeHandle
+              axis="devicesSplit"
+              dragKey="devicesSplit"
+              activeDragKey={activeDragKey}
+              inner
+              containerRef={devicesPanelRef}
+              startResize={startResize}
+              resetAxes={resetAxes}
+            />
+
             <MicReverbPanel
               locale={locale}
               globalConfig={globalConfig}
@@ -323,8 +376,33 @@ function App() {
             />
           </div>
 
-          <div className="panel mix-routing-strip">
+          <HorizontalResizeHandle
+            axis="devicesBottom"
+            activeDragKey={activeDragKey}
+            startResize={startResize}
+            resetAxes={resetAxes}
+          />
+
+          <div
+            ref={mixPanelRef}
+            className="panel mix-routing-strip"
+            style={{
+              height: layout.mixStripHeight,
+              gridTemplateColumns: `${layout.mixSplit}fr 10px ${1 - layout.mixSplit}fr`
+            }}
+          >
             <MixerPanel locale={locale} songConfig={songConfig} updateConfig={updateConfig} />
+
+            <VerticalResizeHandle
+              axis="mixSplit"
+              dragKey="mixSplit"
+              activeDragKey={activeDragKey}
+              inner
+              containerRef={mixPanelRef}
+              startResize={startResize}
+              resetAxes={resetAxes}
+            />
+
             <RoutingMatrix
               locale={locale}
               globalConfig={globalConfig}
@@ -334,6 +412,14 @@ function App() {
             />
           </div>
         </section>
+
+        <VerticalResizeHandle
+          axis="right"
+          dragKey="right"
+          activeDragKey={activeDragKey}
+          startResize={startResize}
+          resetAxes={resetAxes}
+        />
 
         <aside className="panel right-studio-panel">
           <LyricsNotesPanel

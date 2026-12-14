@@ -47,6 +47,16 @@ export type ProcessingJobState = {
   error?: string;
 };
 
+export type PanelLayout = {
+  leftWidth: number;
+  rightWidth: number;
+  transportHeight: number;
+  devicesMicHeight: number;
+  mixStripHeight: number;
+  devicesSplit: number;
+  mixSplit: number;
+};
+
 export type ReverbProfile = {
   id: string;
   name: string;
@@ -67,6 +77,7 @@ export type GlobalConfig = {
   micDampening: number;
   micAutoTune: boolean;
   reverbProfiles?: ReverbProfile[];
+  panelLayout?: Partial<PanelLayout>;
   routeMicToAudience: boolean;
   routeMicToMonitor: boolean;
   whisperModel?: string;
