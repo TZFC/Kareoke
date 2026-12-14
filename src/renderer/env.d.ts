@@ -13,8 +13,6 @@ declare global {
       options?: { model?: string; language?: string }
     ): Promise<{ queued: boolean; jobId: string; songName: string }>;
     deleteSong(name: string): Promise<boolean>;
-    onProgress(callback: (event: any, data: any) => void): () => void;
-    onStatus(callback: (event: any, data: any) => void): () => void;
     onProcessingJob(callback: (event: any, data: any) => void): () => void;
     getAppVersion(): Promise<string>;
     checkForUpdates(): Promise<any>;

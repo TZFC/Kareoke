@@ -58,11 +58,7 @@ const DEFAULT_SONG_CONFIG = {
 const parentPort = (process as any).parentPort;
 
 function post(message: Record<string, any>) {
-  if (parentPort && typeof parentPort.postMessage === 'function') {
-    parentPort.postMessage(message);
-  } else if (typeof process.send === 'function') {
-    process.send(message);
-  }
+  parentPort?.postMessage(message);
 }
 
 const workerLog = {
@@ -308,16 +304,8 @@ async function dispatch(msg: WorkerRequest) {
   }
 }
 
-if (parentPort && typeof parentPort.on === 'function') {
-  parentPort.on('message', (event: { data: WorkerRequest }) => {
-    dispatch(event.data).catch((err) => {
-      workerLog.error(`Worker unhandled error: ${err?.message || err}`);
-    });
+parentPort?.on('message', (event: { data: WorkerRequest }) => {
+  dispatch(event.data).catch((err) => {
+    workerLog.error(`Worker unhandled error: ${err?.message || err}`);
   });
-} else {
-  process.on('message', (data: WorkerRequest) => {
-    dispatch(data).catch((err) => {
-      workerLog.error(`Worker unhandled error: ${err?.message || err}`);
-    });
-  });
-}
+});

@@ -15,8 +15,6 @@ import {
 export type IpcHandlerOptions = SongProcessingDirs;
 
 const DEFAULT_GLOBAL_CONFIG = {
-  inputDevices: [],
-  outputDevices: [],
   microphoneDevice: '',
   audienceDevice: '',
   monitorDevice: '',

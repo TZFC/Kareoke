@@ -27,11 +27,6 @@ class BackgroundProcessingQueue {
     BrowserWindow.getAllWindows().forEach((win) => {
       if (!win.isDestroyed()) {
         win.webContents.send('processing-job-update', update);
-        // Keep legacy progress/status channels fed for backward compatibility
-        win.webContents.send('processing-progress', {
-          percent: update.stage === 'done' || update.stage === 'error' ? 0 : update.percent
-        });
-        win.webContents.send('processing-status', { type: 'status', message: update.message });
       }
     });
   }

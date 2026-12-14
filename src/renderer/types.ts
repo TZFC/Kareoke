@@ -45,8 +45,6 @@ export type ProcessingJobState = {
 };
 
 export type GlobalConfig = {
-  inputDevices: string[];
-  outputDevices: string[];
   microphoneDevice: string;
   audienceDevice: string;
   monitorDevice: string;

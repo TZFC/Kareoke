@@ -177,7 +177,6 @@ export const useAudioEngine = (
     seekTo,
     loadBuffers,
     clearBuffers,
-    updateMicParams: handleUpdateMicParams,
-    needBuildAudioContext: () => needBuildAudioContext(globalConfigRef.current)
+    updateMicParams: handleUpdateMicParams
   };
 };

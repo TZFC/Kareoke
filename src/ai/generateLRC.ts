@@ -23,17 +23,14 @@ export interface GenerateLrcOptions {
 export const DEFAULT_WHISPER_MODEL: WhisperModelId = 'onnx-community/whisper-small';
 const NO_SPEECH_PROB_THRESHOLD = 0.55;
 
-// Migrate legacy Xenova/ model IDs saved in older global-config.json files
 function normalizeModelId(rawModel?: string): WhisperModelId {
-  if (!rawModel) return DEFAULT_WHISPER_MODEL;
-  const migrated = rawModel.replace(/^Xenova\//i, 'onnx-community/');
   if (
-    migrated === 'onnx-community/whisper-tiny' ||
-    migrated === 'onnx-community/whisper-base' ||
-    migrated === 'onnx-community/whisper-small' ||
-    migrated === 'onnx-community/whisper-large-v3-turbo'
+    rawModel === 'onnx-community/whisper-tiny' ||
+    rawModel === 'onnx-community/whisper-base' ||
+    rawModel === 'onnx-community/whisper-small' ||
+    rawModel === 'onnx-community/whisper-large-v3-turbo'
   ) {
-    return migrated;
+    return rawModel;
   }
   return DEFAULT_WHISPER_MODEL;
 }

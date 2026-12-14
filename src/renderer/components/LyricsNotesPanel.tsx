@@ -125,7 +125,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <select
               title={t(locale, 'whisperModel')}
-              value={(globalConfig.whisperModel || 'onnx-community/whisper-small').replace(/^Xenova\//i, 'onnx-community/')}
+              value={globalConfig.whisperModel || 'onnx-community/whisper-small'}
               onChange={(e) => saveGlobal({ ...globalConfig, whisperModel: e.target.value })}
               style={{ flex: 1, minWidth: 115, fontSize: '0.8rem', padding: '4px 6px' }}
             >

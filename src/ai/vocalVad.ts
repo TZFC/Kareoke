@@ -1,6 +1,3 @@
-export type { LrcEntry } from './lrcPostProcess';
-export { formatTimeLRC, sanitizeLyricLine, formatEntriesToLrc } from './lrcPostProcess';
-
 export interface VocalSegment {
   startSec: number;
   endSec: number;

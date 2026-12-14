@@ -11,8 +11,6 @@ export const useConfigSync = (
   onSongConfigChanged: (changes: Partial<SongConfig>, nextConfig: SongConfig) => void
 ) => {
   const [globalConfig, setGlobalConfig] = useState<GlobalConfig>({
-    inputDevices: [],
-    outputDevices: [],
     microphoneDevice: '',
     audienceDevice: '',
     monitorDevice: '',
