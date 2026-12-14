@@ -7,15 +7,13 @@ interface DeviceSelectorProps {
   globalConfig: GlobalConfig;
   devices: DeviceItem[];
   saveGlobal: (config: GlobalConfig) => void;
-  onClose: () => void;
 }
 
 export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
   locale,
   globalConfig,
   devices,
-  saveGlobal,
-  onClose
+  saveGlobal
 }) => {
   const isMicMissing = Boolean(
     globalConfig.microphoneDevice &&
@@ -31,114 +29,104 @@ export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
   );
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="panel device-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="device-modal-header">
-          <h3 className="panel-title" style={{ margin: 0 }}>
-            {t(locale, 'audioDevices')}
-          </h3>
-          <button onClick={onClose} style={{ padding: '4px 10px', fontSize: '0.82rem' }}>
-            {t(locale, 'close')}
-          </button>
-        </div>
-
-        <div className="control-group">
-          <label className="range-label">
-            <span>{t(locale, 'microphoneDevice')}</span>
-            <select
-              value={globalConfig.microphoneDevice}
-              style={{
-                color: isMicMissing ? '#ff4444' : 'inherit',
-                borderColor: isMicMissing ? '#ff4444' : undefined
-              }}
-              onChange={(e) => {
-                window.electronAPI.log(
-                  'info',
-                  `User input: Selected microphone device: ${e.target.value || 'none'}`
-                );
-                saveGlobal({ ...globalConfig, microphoneDevice: e.target.value });
-              }}
-            >
-              <option value="">{t(locale, 'selectMicrophone')}</option>
-              {isMicMissing && (
-                <option value={globalConfig.microphoneDevice}>
-                  [{t(locale, 'disconnectedDevice')}]
+    <div className="panel devices-bar-panel">
+      <div className="compact-section-title">{t(locale, 'audioDevices')}</div>
+      <div className="devices-inline-grid">
+        <label className="device-inline-field">
+          <span>{t(locale, 'microphoneDevice')}</span>
+          <select
+            value={globalConfig.microphoneDevice}
+            style={{
+              color: isMicMissing ? '#ff4444' : 'inherit',
+              borderColor: isMicMissing ? '#ff4444' : undefined
+            }}
+            onChange={(e) => {
+              window.electronAPI.log(
+                'info',
+                `User input: Selected microphone device: ${e.target.value || 'none'}`
+              );
+              saveGlobal({ ...globalConfig, microphoneDevice: e.target.value });
+            }}
+          >
+            <option value="">{t(locale, 'selectMicrophone')}</option>
+            {isMicMissing && (
+              <option value={globalConfig.microphoneDevice}>
+                [{t(locale, 'disconnectedDevice')}]
+              </option>
+            )}
+            {devices
+              .filter((device) => device.kind === 'audioinput')
+              .map((device) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || t(locale, 'microphoneDevice')}
                 </option>
-              )}
-              {devices
-                .filter((device) => device.kind === 'audioinput')
-                .map((device) => (
-                  <option key={device.deviceId} value={device.deviceId}>
-                    {device.label || t(locale, 'microphoneDevice')}
-                  </option>
-                ))}
-            </select>
-          </label>
+              ))}
+          </select>
+        </label>
 
-          <label className="range-label">
-            <span>{t(locale, 'audienceDevice')}</span>
-            <select
-              value={globalConfig.audienceDevice}
-              style={{
-                color: isAudMissing ? '#ff4444' : 'inherit',
-                borderColor: isAudMissing ? '#ff4444' : undefined
-              }}
-              onChange={(e) => {
-                window.electronAPI.log(
-                  'info',
-                  `User input: Selected audience device: ${e.target.value || 'none'}`
-                );
-                saveGlobal({ ...globalConfig, audienceDevice: e.target.value });
-              }}
-            >
-              <option value="">{t(locale, 'selectAudience')}</option>
-              {isAudMissing && (
-                <option value={globalConfig.audienceDevice}>
-                  [{t(locale, 'disconnectedDevice')}]
+        <label className="device-inline-field">
+          <span>{t(locale, 'audienceDevice')}</span>
+          <select
+            value={globalConfig.audienceDevice}
+            style={{
+              color: isAudMissing ? '#ff4444' : 'inherit',
+              borderColor: isAudMissing ? '#ff4444' : undefined
+            }}
+            onChange={(e) => {
+              window.electronAPI.log(
+                'info',
+                `User input: Selected audience device: ${e.target.value || 'none'}`
+              );
+              saveGlobal({ ...globalConfig, audienceDevice: e.target.value });
+            }}
+          >
+            <option value="">{t(locale, 'selectAudience')}</option>
+            {isAudMissing && (
+              <option value={globalConfig.audienceDevice}>
+                [{t(locale, 'disconnectedDevice')}]
+              </option>
+            )}
+            {devices
+              .filter((device) => device.kind === 'audiooutput')
+              .map((device) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || t(locale, 'outputDevice')}
                 </option>
-              )}
-              {devices
-                .filter((device) => device.kind === 'audiooutput')
-                .map((device) => (
-                  <option key={device.deviceId} value={device.deviceId}>
-                    {device.label || t(locale, 'outputDevice')}
-                  </option>
-                ))}
-            </select>
-          </label>
+              ))}
+          </select>
+        </label>
 
-          <label className="range-label">
-            <span>{t(locale, 'monitorDevice')}</span>
-            <select
-              value={globalConfig.monitorDevice}
-              style={{
-                color: isMonMissing ? '#ff4444' : 'inherit',
-                borderColor: isMonMissing ? '#ff4444' : undefined
-              }}
-              onChange={(e) => {
-                window.electronAPI.log(
-                  'info',
-                  `User input: Selected monitor device: ${e.target.value || 'none'}`
-                );
-                saveGlobal({ ...globalConfig, monitorDevice: e.target.value });
-              }}
-            >
-              <option value="">{t(locale, 'selectMonitor')}</option>
-              {isMonMissing && (
-                <option value={globalConfig.monitorDevice}>
-                  [{t(locale, 'disconnectedDevice')}]
+        <label className="device-inline-field">
+          <span>{t(locale, 'monitorDevice')}</span>
+          <select
+            value={globalConfig.monitorDevice}
+            style={{
+              color: isMonMissing ? '#ff4444' : 'inherit',
+              borderColor: isMonMissing ? '#ff4444' : undefined
+            }}
+            onChange={(e) => {
+              window.electronAPI.log(
+                'info',
+                `User input: Selected monitor device: ${e.target.value || 'none'}`
+              );
+              saveGlobal({ ...globalConfig, monitorDevice: e.target.value });
+            }}
+          >
+            <option value="">{t(locale, 'selectMonitor')}</option>
+            {isMonMissing && (
+              <option value={globalConfig.monitorDevice}>
+                [{t(locale, 'disconnectedDevice')}]
+              </option>
+            )}
+            {devices
+              .filter((device) => device.kind === 'audiooutput')
+              .map((device) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || t(locale, 'outputDevice')}
                 </option>
-              )}
-              {devices
-                .filter((device) => device.kind === 'audiooutput')
-                .map((device) => (
-                  <option key={device.deviceId} value={device.deviceId}>
-                    {device.label || t(locale, 'outputDevice')}
-                  </option>
-                ))}
-            </select>
-          </label>
-        </div>
+              ))}
+          </select>
+        </label>
       </div>
     </div>
   );

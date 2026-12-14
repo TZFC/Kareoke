@@ -150,26 +150,6 @@ select:focus {
   flex-shrink: 0;
 }
 
-.devices-trigger-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.84rem;
-  padding: 6px 12px;
-}
-
-.devices-trigger-btn.has-warning {
-  border-color: rgba(239, 68, 68, 0.55);
-  background: rgba(239, 68, 68, 0.14);
-}
-
-.warning-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-
 .header-lang-select {
   padding: 5px 8px;
   font-size: 0.82rem;
@@ -795,28 +775,39 @@ select:focus {
   height: 6px;
 }
 
-/* Modal for Audio Device Setup */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
+/* Permanent Compact Audio Devices Strip */
+.devices-bar-panel {
+  flex-shrink: 0;
+  padding: 9px 14px 10px;
+  gap: 6px;
+}
+
+.devices-inline-grid {
   display: grid;
-  place-items: center;
-  padding: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.device-modal {
-  width: min(460px, 92vw);
-  padding: 18px 20px;
-  gap: 14px;
-}
-
-.device-modal-header {
+.device-inline-field {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.device-inline-field span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-inline-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 0.8rem;
 }
 
 /* Karaoke & Video Stage */
@@ -1223,7 +1214,8 @@ select:focus {
     grid-template-columns: 1fr;
     overflow: visible;
   }
-  .mix-routing-strip {
+  .mix-routing-strip,
+  .devices-inline-grid {
     grid-template-columns: 1fr;
   }
   .routing-matrix-wrap {

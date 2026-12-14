@@ -57,7 +57,6 @@ function App() {
   const [statusMessage, setStatusMessage] = useState(t('en-US', 'statusReady'));
   const { devices, initializeDevices } = useAudioDevices();
   const [activeTab, setActiveTab] = useState<RightPanelTab>('lyrics');
-  const [showDevicesModal, setShowDevicesModal] = useState(false);
   const jobClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Refs bridging hooks cleanly without declaration-order or stale-closure bugs
@@ -155,29 +154,6 @@ function App() {
     });
   }, [searchTerm, songs]);
 
-  const hasDeviceWarning = useMemo(() => {
-    const needsMic = globalConfig.routeMicToAudience || globalConfig.routeMicToMonitor;
-    const needsAud =
-      songConfig.routeBackingToAudience || songConfig.routeVocalToAudience || globalConfig.routeMicToAudience;
-    const needsMon =
-      songConfig.routeBackingToMonitor || songConfig.routeVocalToMonitor || globalConfig.routeMicToMonitor;
-
-    const micOk =
-      !needsMic ||
-      (Boolean(globalConfig.microphoneDevice) &&
-        devices.some((d) => d.kind === 'audioinput' && d.deviceId === globalConfig.microphoneDevice));
-    const audOk =
-      !needsAud ||
-      (Boolean(globalConfig.audienceDevice) &&
-        devices.some((d) => d.kind === 'audiooutput' && d.deviceId === globalConfig.audienceDevice));
-    const monOk =
-      !needsMon ||
-      (Boolean(globalConfig.monitorDevice) &&
-        devices.some((d) => d.kind === 'audiooutput' && d.deviceId === globalConfig.monitorDevice));
-
-    return !micOk || !audOk || !monOk;
-  }, [devices, globalConfig, songConfig]);
-
   const selectedSongNameRef = useRef<string | null>(null);
   selectedSongNameRef.current = selectedSong?.name ?? null;
   const localeRef = useRef(locale);
@@ -262,14 +238,6 @@ function App() {
         </div>
 
         <div className="studio-header-actions">
-          <button
-            className={`devices-trigger-btn ${hasDeviceWarning ? 'has-warning' : ''}`}
-            onClick={() => setShowDevicesModal(true)}
-          >
-            {hasDeviceWarning && <span className="warning-dot" />}
-            {t(locale, 'audioDevices')}
-          </button>
-
           <UpdateButton locale={locale} />
 
           <select
@@ -333,6 +301,13 @@ function App() {
             updateConfig={updateConfig}
           />
 
+          <DeviceSelector
+            locale={locale}
+            globalConfig={globalConfig}
+            devices={devices}
+            saveGlobal={saveGlobal}
+          />
+
           <div className="panel mix-routing-strip">
             <MixerPanel locale={locale} songConfig={songConfig} updateConfig={updateConfig} />
             <RoutingMatrix
@@ -377,16 +352,6 @@ function App() {
           />
         </aside>
       </main>
-
-      {showDevicesModal && (
-        <DeviceSelector
-          locale={locale}
-          globalConfig={globalConfig}
-          devices={devices}
-          saveGlobal={saveGlobal}
-          onClose={() => setShowDevicesModal(false)}
-        />
-      )}
     </div>
   );
 }
