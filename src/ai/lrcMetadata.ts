@@ -26,7 +26,7 @@ function hasLrcTimestamps(text: string): boolean {
 /**
  * Checks for a sibling `<basename>.lrc` file right next to the imported audio file.
  */
-export async function findSidecarLrc(audioFilePath: string): Promise<string | null> {
+async function findSidecarLrc(audioFilePath: string): Promise<string | null> {
   const dir = path.dirname(audioFilePath);
   const baseName = path.basename(audioFilePath, path.extname(audioFilePath));
   const candidates = [
@@ -53,7 +53,7 @@ export async function findSidecarLrc(audioFilePath: string): Promise<string | nu
  * Extracts embedded lyrics tags (e.g., ID3 USLT/LYRICS) using FFmpeg's ffmetadata muxer.
  * Returns LRC text only if the embedded tag already contains valid LRC timestamps.
  */
-export async function extractEmbeddedLrc(audioFilePath: string): Promise<string | null> {
+async function extractEmbeddedLrc(audioFilePath: string): Promise<string | null> {
   const tempMetaPath = path.join(os.tmpdir(), `peachy_meta_${Date.now()}.txt`);
   try {
     await new Promise<void>((resolve, reject) => {

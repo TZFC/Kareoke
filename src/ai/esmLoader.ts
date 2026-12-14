@@ -3,7 +3,7 @@ import { existsSync } from 'fs';
 import { pathToFileURL } from 'url';
 
 // Native dynamic import wrapper that TypeScript will NOT downlevel to require() in CommonJS builds.
-export const nativeImport = new Function(
+const nativeImport = new Function(
   'specifier',
   'return import(specifier);'
 ) as (specifier: string) => Promise<any>;

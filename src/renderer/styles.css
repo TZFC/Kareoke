@@ -310,16 +310,6 @@ select:focus {
   opacity: 0.85;
 }
 
-.range-label {
-  display: grid;
-  gap: 6px;
-}
-
-.range-label span {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 .value-label {
   display: inline-flex;
   align-items: center;
@@ -335,11 +325,6 @@ select:focus {
   align-items: center;
   gap: 8px;
   color: var(--muted);
-}
-
-.control-group {
-  display: grid;
-  gap: 10px;
 }
 
 /* Left Column: Library */

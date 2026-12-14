@@ -1,4 +1,4 @@
-export const parseWavToAudioBuffer = (arrayBuffer: ArrayBuffer, context: AudioContext): AudioBuffer => {
+const parseWavToAudioBuffer = (arrayBuffer: ArrayBuffer, context: AudioContext): AudioBuffer => {
   const view = new DataView(arrayBuffer);
   if (view.byteLength < 44) {
     throw new Error('WAV file is too small or corrupted.');

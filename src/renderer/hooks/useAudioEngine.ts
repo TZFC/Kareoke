@@ -189,7 +189,6 @@ export const useAudioEngine = (
     seekVersion,
     startPlayback,
     pausePlayback,
-    stopPlayback,
     seekTo,
     rescheduleSourcesOnly,
     loadBuffers,

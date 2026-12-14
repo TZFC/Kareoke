@@ -111,7 +111,7 @@ function disconnectPitchShift(pitchShift: any) {
   }
 }
 
-export function disconnectMicBranch(branch: MicBranchNodes) {
+function disconnectMicBranch(branch: MicBranchNodes) {
   try { branch.source.disconnect(); } catch {}
   disconnectPitchShift(branch.pitchShift);
   try { branch.bassFilter.disconnect(); } catch {}

@@ -34,7 +34,7 @@ const AUTO_GAP_CAP_SEC = 12.0;
 // Splits CJK into individual characters, Latin/numbers into words, and preserves spaces
 const TOKEN_REGEX = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[^\s\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+|\s+/g;
 
-export function tokenizeKaraokeLine(text: string): KaraokeToken[] {
+function tokenizeKaraokeLine(text: string): KaraokeToken[] {
   const rawTokens = text.match(TOKEN_REGEX) || [text];
   const weights = rawTokens.map((tok) => (/^\s+$/.test(tok) ? 0.35 : Math.max(1, tok.length)));
   const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;

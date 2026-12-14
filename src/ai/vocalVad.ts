@@ -28,7 +28,7 @@ function rmsToDb(rms: number): number {
  * Distinguishes articulated singing/speech (consonants, fricatives, syllable transients)
  * from closed-mouth humming or sustained vowel drones ("mmm", "ooh", "aah").
  */
-export function analyzeVocalArticulation(samples: Float32Array, sampleRate = 16000): ArticulationMetrics {
+function analyzeVocalArticulation(samples: Float32Array, sampleRate = 16000): ArticulationMetrics {
   if (samples.length < 320) {
     return { hfEnergyRatio: 0, p95Zcr: 0, rmsModulationDb: 0, isLikelyHumming: true };
   }

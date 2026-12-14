@@ -31,7 +31,7 @@ const HALLUCINATION_PATTERNS: RegExp[] = [
 const PURE_VOCALIZATION_REGEX =
   /^(?:(?:h+m+|m+h*|u+h+|o+h+|a+h+|e+h+|w+o+a+h+|y+e+a+h*|l+a+|n+a+|d+a+|b+a+|d+o+|o+o+h+|嗯+|哦+|啊+|哼+|呜+|啦+|呵+|哈+|嘿+|哎+|唉+|喂+)[\s,，.。!！?？~～-]*)+$/i;
 
-export function formatTimeLRC(seconds: number): string {
+function formatTimeLRC(seconds: number): string {
   if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return '[00:00.00]';
   const clamped = Math.max(0, seconds);
   const totalCentiseconds = Math.round(clamped * 100);
@@ -44,7 +44,7 @@ export function formatTimeLRC(seconds: number): string {
     .padStart(2, '0')}]`;
 }
 
-export function computeCompressionRatio(text: string): number {
+function computeCompressionRatio(text: string): number {
   const buf = Buffer.from(text, 'utf-8');
   if (buf.length < 16) return 1.0;
   const compressed = zlib.gzipSync(buf);
@@ -77,7 +77,7 @@ function exceedsImplausibleRate(text: string, durationSec: number): boolean {
   return false;
 }
 
-export function sanitizeLyricLine(rawText: string, durationSec?: number): string {
+function sanitizeLyricLine(rawText: string, durationSec?: number): string {
   const cleaned = rawText
     .replace(/\[[^\]]*\]/g, '')
     .replace(/[♪♫♬🎵🎶]/g, '')

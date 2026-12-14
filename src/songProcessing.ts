@@ -15,9 +15,9 @@ export interface SongProcessingDirs {
   ensureDirectories: () => Promise<void>;
 }
 
-export const AUDIO_EXTENSIONS = ['.mp3', '.wav'];
-export const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.mov', '.mkv', '.avi', '.m4v', '.flv', '.wmv'];
-export const BROWSER_NATIVE_VIDEO_EXTENSIONS = ['.mp4', '.webm', '.m4v'];
+const AUDIO_EXTENSIONS = ['.mp3', '.wav'];
+const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.mov', '.mkv', '.avi', '.m4v', '.flv', '.wmv'];
+const BROWSER_NATIVE_VIDEO_EXTENSIONS = ['.mp4', '.webm', '.m4v'];
 export const SUPPORTED_MEDIA_EXTENSIONS = [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS];
 
 export function isVideoExtension(ext: string): boolean {
