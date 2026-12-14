@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { GlobalConfig, SongConfig, SongItem } from '../types';
 import { MicMixerPanel } from './MicMixerPanel';
+import { JianpuView } from './JianpuView';
 
 export type RightPanelTab = 'lyrics' | 'mic' | 'notes';
 
@@ -15,6 +16,7 @@ interface LyricsNotesPanelProps {
   updateConfig: (changes: Partial<SongConfig>) => void;
   setStatusMessage: (msg: string) => void;
   isGeneratingLrc: boolean;
+  isGeneratingScore: boolean;
   activeTab: RightPanelTab;
   setActiveTab: (tab: RightPanelTab) => void;
   currentTimeRef: React.MutableRefObject<number>;
@@ -32,6 +34,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
   updateConfig,
   setStatusMessage,
   isGeneratingLrc,
+  isGeneratingScore,
   activeTab,
   setActiveTab,
   currentTimeRef,
@@ -40,22 +43,27 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
 }) => {
   const lrcTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const jianpuViewRef = useRef<HTMLDivElement | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const lastScrolledTimeRef = useRef<number>(-1);
-  const [enqueuing, setEnqueuing] = useState(false);
-  // Edit lock defaults to locked so users don't accidentally overwrite lyrics while singing
+  const [enqueuingLrc, setEnqueuingLrc] = useState(false);
+  const [enqueuingScore, setEnqueuingScore] = useState(false);
+  // Edit lock defaults to locked so users don't accidentally overwrite lyrics/score while singing
   const [lyricsLocked, setLyricsLocked] = useState(true);
+  const [notesLocked, setNotesLocked] = useState(true);
 
-  const busy = enqueuing || isGeneratingLrc;
+  const lrcBusy = enqueuingLrc || isGeneratingLrc;
+  const scoreBusy = enqueuingScore || isGeneratingScore;
 
-  // Lock lyrics editor by default when switching to a song that already has lyrics
+  // Lock lyrics & score editors by default when switching to a song that already has content
   useEffect(() => {
     setLyricsLocked(Boolean(selectedSong?.config?.lrcText?.trim()));
+    setNotesLocked(Boolean(selectedSong?.config?.notes?.trim()));
   }, [selectedSong?.name]);
 
   const handleGenerateLrc = async () => {
-    if (!selectedSong || busy) return;
-    setEnqueuing(true);
+    if (!selectedSong || lrcBusy) return;
+    setEnqueuingLrc(true);
     setStatusMessage(t(locale, 'generatingLrc'));
     try {
       await window.electronAPI.generateSongLrc(selectedSong.name, {
@@ -65,7 +73,20 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
     } catch (err: any) {
       setStatusMessage(err?.message || t(locale, 'errorOccurred'));
     } finally {
-      setEnqueuing(false);
+      setEnqueuingLrc(false);
+    }
+  };
+
+  const handleGenerateScore = async () => {
+    if (!selectedSong || scoreBusy) return;
+    setEnqueuingScore(true);
+    setStatusMessage(t(locale, 'generatingScore'));
+    try {
+      await window.electronAPI.generateSongNmn(selectedSong.name);
+    } catch (err: any) {
+      setStatusMessage(err?.message || t(locale, 'errorOccurred'));
+    } finally {
+      setEnqueuingScore(false);
     }
   };
 
@@ -76,9 +97,12 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
       const current = currentTimeRef.current;
       if (songConfig.autoScroll && duration > 0 && current !== lastScrolledTimeRef.current) {
         const ratio = Math.max(0, Math.min(1, current / duration));
-        if (activeTab === 'notes' && noteRef.current) {
-          const tot = noteRef.current.scrollHeight - noteRef.current.clientHeight;
-          if (tot > 0) noteRef.current.scrollTop = tot * ratio;
+        if (activeTab === 'notes') {
+          const targetEl = notesLocked ? jianpuViewRef.current : noteRef.current;
+          if (targetEl) {
+            const tot = targetEl.scrollHeight - targetEl.clientHeight;
+            if (tot > 0) targetEl.scrollTop = tot * ratio;
+          }
         } else if (activeTab === 'lyrics' && lyricsLocked && lrcTextareaRef.current) {
           const tot = lrcTextareaRef.current.scrollHeight - lrcTextareaRef.current.clientHeight;
           if (tot > 0) lrcTextareaRef.current.scrollTop = tot * ratio;
@@ -102,7 +126,7 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
         animationFrameRef.current = null;
       }
     };
-  }, [playing, songConfig.autoScroll, duration, activeTab, lyricsLocked, seekVersion, currentTimeRef]);
+  }, [playing, songConfig.autoScroll, duration, activeTab, lyricsLocked, notesLocked, seekVersion, currentTimeRef]);
 
   return (
     <>
@@ -159,10 +183,10 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
             </select>
             <button
               onClick={handleGenerateLrc}
-              disabled={!selectedSong || busy}
-              style={{ fontSize: '0.78rem', padding: '4px 9px', opacity: !selectedSong || busy ? 0.5 : 1 }}
+              disabled={!selectedSong || lrcBusy}
+              style={{ fontSize: '0.78rem', padding: '4px 9px', opacity: !selectedSong || lrcBusy ? 0.5 : 1 }}
             >
-              {busy ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
+              {lrcBusy ? t(locale, 'generatingLrc') : t(locale, 'generateLrc')}
             </button>
             <button
               onClick={() => setLyricsLocked((prev) => !prev)}
@@ -204,13 +228,45 @@ export const LyricsNotesPanel: React.FC<LyricsNotesPanelProps> = ({
         </div>
       ) : (
         <div className="right-tab-fill">
-          <textarea
-            ref={noteRef}
-            value={songConfig.notes}
-            onChange={(event) => updateConfig({ notes: event.target.value })}
-            placeholder={t(locale, 'notesPlaceholder')}
-            className="studio-textarea"
-          />
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              onClick={handleGenerateScore}
+              disabled={!selectedSong || scoreBusy}
+              style={{ fontSize: '0.78rem', padding: '4px 9px', opacity: !selectedSong || scoreBusy ? 0.5 : 1 }}
+            >
+              {scoreBusy ? t(locale, 'generatingScore') : t(locale, 'generateScore')}
+            </button>
+            <button
+              onClick={() => setNotesLocked((prev) => !prev)}
+              title={notesLocked ? t(locale, 'unlockToEditScore') : t(locale, 'editLocked')}
+              style={{
+                fontSize: '0.78rem',
+                padding: '4px 9px',
+                background: notesLocked ? 'rgba(255,255,255,0.06)' : 'rgba(16, 185, 129, 0.22)',
+                borderColor: notesLocked ? 'var(--border)' : 'rgba(16, 185, 129, 0.55)',
+                color: notesLocked ? 'var(--muted)' : '#34d399'
+              }}
+            >
+              {notesLocked ? `🔒 ${t(locale, 'editLocked')}` : `🔓 ${t(locale, 'editUnlocked')}`}
+            </button>
+          </div>
+
+          {notesLocked ? (
+            <JianpuView
+              text={songConfig.notes || ''}
+              placeholder={t(locale, 'notesPlaceholder')}
+              containerRef={jianpuViewRef}
+            />
+          ) : (
+            <textarea
+              ref={noteRef}
+              value={songConfig.notes}
+              onChange={(event) => updateConfig({ notes: event.target.value })}
+              placeholder={t(locale, 'notesPlaceholder')}
+              className="studio-textarea"
+              style={{ borderColor: 'rgba(16, 185, 129, 0.5)' }}
+            />
+          )}
 
           <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
             <input

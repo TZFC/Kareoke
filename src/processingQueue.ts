@@ -6,12 +6,13 @@ import type { WorkerRequest, WorkerStage } from './processingWorker';
 export interface ProcessingJobUpdate {
   jobId: string;
   songName: string;
-  kind: 'import' | 'lrc';
+  kind: 'import' | 'lrc' | 'nmn';
   stage: WorkerStage | 'queued';
   percent: number;
   message: string;
   queuedCount: number;
   lrcText?: string;
+  notesText?: string;
   warning?: string;
   error?: string;
 }
@@ -80,9 +81,12 @@ class BackgroundProcessingQueue {
             ? `Stems ready (lyrics failed: ${msg.warning})`
             : msg.kind === 'lrc'
               ? 'LRC generation complete'
-              : 'Ready',
+              : msg.kind === 'nmn'
+                ? 'Jianpu score generated'
+                : 'Ready',
           queuedCount: this.queue.length,
           lrcText: msg.lrcText,
+          notesText: msg.notesText,
           warning: msg.warning
         });
         this.pumpNext();
@@ -144,7 +148,12 @@ class BackgroundProcessingQueue {
       kind: next.type,
       stage: next.type === 'import' ? 'separation' : 'lyrics',
       percent: 1,
-      message: next.type === 'import' ? 'Starting vocal separation...' : 'Starting lyrics generation...',
+      message:
+        next.type === 'import'
+          ? 'Starting vocal separation...'
+          : next.type === 'nmn'
+            ? 'Generating Jianpu score...'
+            : 'Starting lyrics generation...',
       queuedCount: this.queue.length
     });
 

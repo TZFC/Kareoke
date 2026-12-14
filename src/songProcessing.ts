@@ -160,3 +160,32 @@ export async function generateSongLrcFromVocalStem(
 
   return { queued: true, jobId, songName: name };
 }
+
+/**
+ * Enqueues on-demand Jianpu musical score generation from a song's existing vocal stem.
+ */
+export async function generateSongNmnFromVocalStem(
+  name: string,
+  dirs: SongProcessingDirs
+): Promise<{ queued: true; jobId: string; songName: string }> {
+  const { vocalDir, configDir, ffmpegPath, ensureDirectories } = dirs;
+  log.info(`Enqueuing AI Jianpu score generation from vocal stem for "${name}"`);
+  await ensureDirectories();
+
+  const vocalPath = path.join(vocalDir, `${name}.wav`);
+  if (!existsSync(vocalPath)) {
+    throw new Error(`Vocal stem not found for "${name}".`);
+  }
+
+  const jobId = `nmn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  processingQueue.enqueue({
+    type: 'nmn',
+    jobId,
+    songName: name,
+    vocalDir,
+    configDir,
+    ffmpegPath
+  });
+
+  return { queued: true, jobId, songName: name };
+}

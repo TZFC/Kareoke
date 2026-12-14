@@ -23,7 +23,7 @@ Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi
 No lyrics? No problem. When importing a song, Peachy first checks for an existing sidecar `.lrc` file or embedded synchronized lyrics tag. If none is found, it runs adaptive Voice Activity Detection (VAD) and acoustic humming rejection on the isolated **vocal stem** to skip silent breaks and closed-mouth humming, then transcribes articulated vocal phrases with quantized **Whisper** (`Small` default, plus `Tiny`, `Base`, and **`Large v3 Turbo`**) using `<|nocaptions|>` gating, song-level language detection, and compression-ratio / filler hallucination trimming. You can switch models or languages and regenerate LRC anytime directly from the Lyrics panel.
 
 ### 🎵 AI Musical Notation (Jianpu)
-Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic Pitch** to track the pitch of the vocal stem and automatically converts it into **Numbered Musical Notation (Jianpu)**.
+Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic Pitch** to detect the song's key (`1 = D`), tempo (`♩=80`), and 4/4 beat grid from the vocal stem, converting the lead melody into authentic **Jianpu (Numbered Musical Notation)** with single/double duration underlines (`4_`, `4__`), augmentation dots (`5.`), sustain dashes (`2 -`), rests (`0`), octave dots above/below (`5̇`, `5̣`), and barlines (`|`). View it as a formatted sheet or unlock to edit text, and click **Generate Score (AI)** anytime to regenerate from the vocal stem.
 
 ### 🎛️ Real-Time DSP Microphone Processing
 - **Hardware Routing Matrix:** Route your microphone independently to your headphones (Monitor) or your main speakers (Audience).

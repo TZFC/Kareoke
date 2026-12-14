@@ -14,7 +14,7 @@ function getCheckpointStatuses(job: ProcessingJobState): {
   separation: CheckpointStatus;
   lyrics: CheckpointStatus;
 } {
-  if (job.kind === 'lrc') {
+  if (job.kind === 'lrc' || job.kind === 'nmn') {
     if (job.stage === 'done') return { separation: 'done', lyrics: 'done' };
     if (job.stage === 'error') return { separation: 'done', lyrics: 'error' };
     return { separation: 'done', lyrics: 'active' };

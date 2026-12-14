@@ -9,7 +9,8 @@ import {
   SUPPORTED_MEDIA_EXTENSIONS,
   isVideoExtension,
   processImportedSong,
-  generateSongLrcFromVocalStem
+  generateSongLrcFromVocalStem,
+  generateSongNmnFromVocalStem
 } from './songProcessing';
 
 export type IpcHandlerOptions = SongProcessingDirs;
@@ -140,4 +141,8 @@ export function registerIpcHandlers(options: IpcHandlerOptions) {
       return generateSongLrcFromVocalStem(name, options, opts);
     }
   );
+
+  ipcMain.handle('generate-song-nmn', async (_, name: string) => {
+    return generateSongNmnFromVocalStem(name, options);
+  });
 }

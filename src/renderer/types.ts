@@ -34,12 +34,13 @@ export type SongItem = {
 export type ProcessingJobState = {
   jobId: string;
   songName: string;
-  kind: 'import' | 'lrc';
+  kind: 'import' | 'lrc' | 'nmn';
   stage: 'queued' | 'separation' | 'lyrics' | 'done' | 'error';
   percent: number;
   message: string;
   queuedCount: number;
   lrcText?: string;
+  notesText?: string;
   warning?: string;
   error?: string;
 };

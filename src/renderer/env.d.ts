@@ -12,6 +12,7 @@ declare global {
       name: string,
       options?: { model?: string; language?: string }
     ): Promise<{ queued: boolean; jobId: string; songName: string }>;
+    generateSongNmn(name: string): Promise<{ queued: boolean; jobId: string; songName: string }>;
     deleteSong(name: string): Promise<boolean>;
     onProcessingJob(callback: (event: any, data: any) => void): () => void;
     getAppVersion(): Promise<string>;

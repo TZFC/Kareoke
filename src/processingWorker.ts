@@ -37,7 +37,16 @@ export interface LrcJobPayload {
   ffmpegPath: string;
 }
 
-export type WorkerRequest = ImportJobPayload | LrcJobPayload;
+export interface NmnJobPayload {
+  type: 'nmn';
+  jobId: string;
+  songName: string;
+  vocalDir: string;
+  configDir: string;
+  ffmpegPath: string;
+}
+
+export type WorkerRequest = ImportJobPayload | LrcJobPayload | NmnJobPayload;
 
 const DEFAULT_SONG_CONFIG = {
   instrumentalVolume: 0.85,
@@ -297,12 +306,58 @@ async function handleLrcJob(job: LrcJobPayload) {
   }
 }
 
+async function handleNmnJob(job: NmnJobPayload) {
+  if (job.ffmpegPath) ffmpeg.setFfmpegPath(job.ffmpegPath);
+
+  const emitProgress = (percent: number, message: string) => {
+    post({ type: 'progress', jobId: job.jobId, songName: job.songName, kind: 'nmn', stage: 'lyrics', percent, message });
+  };
+
+  const vocalPath = path.join(job.vocalDir, `${job.songName}.wav`);
+  if (!existsSync(vocalPath)) {
+    post({ type: 'error', jobId: job.jobId, songName: job.songName, kind: 'nmn', error: `Vocal stem not found for "${job.songName}".` });
+    return;
+  }
+
+  const f32leNmnPath = path.join(os.tmpdir(), `peachy_nmn_${Date.now()}.raw`);
+  try {
+    emitProgress(10, 'Preparing vocal stem for Jianpu score...');
+    await convertToRawFloat32(vocalPath, f32leNmnPath, 22050);
+    const { generateNMN } = await import('./ai/generateNMN');
+    const notesText = await generateNMN(f32leNmnPath, emitProgress);
+
+    const configPath = path.join(job.configDir, `${job.songName}.json`);
+    let existingConfig: any = {};
+    if (existsSync(configPath)) {
+      try {
+        existingConfig = JSON.parse(await fs.readFile(configPath, 'utf-8'));
+      } catch {
+        existingConfig = {};
+      }
+    }
+    const updatedConfig = {
+      ...DEFAULT_SONG_CONFIG,
+      ...existingConfig,
+      notes: notesText
+    };
+    await fs.writeFile(configPath, JSON.stringify(updatedConfig, null, 2), 'utf-8');
+    post({ type: 'done', jobId: job.jobId, songName: job.songName, kind: 'nmn', notesText });
+  } catch (err: any) {
+    workerLog.error(`Background NMN failed for "${job.songName}": ${err.message}`);
+    post({ type: 'error', jobId: job.jobId, songName: job.songName, kind: 'nmn', error: err.message });
+  } finally {
+    await fs.unlink(f32leNmnPath).catch(() => {});
+  }
+}
+
 async function dispatch(msg: WorkerRequest) {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'import') {
     await handleImportJob(msg);
   } else if (msg.type === 'lrc') {
     await handleLrcJob(msg);
+  } else if (msg.type === 'nmn') {
+    await handleNmnJob(msg);
   }
 }
 

@@ -208,6 +208,15 @@ function App() {
                 : t(localeRef.current, 'lrcEmpty')
             );
           }
+        } else if (update.kind === 'nmn') {
+          refreshSongList(update.songName);
+          if (selectedSongNameRef.current === update.songName) {
+            setStatusMessage(
+              update.notesText && update.notesText.trim()
+                ? t(localeRef.current, 'scoreGenerated')
+                : t(localeRef.current, 'scoreEmpty')
+            );
+          }
         } else {
           refreshSongList();
           setStatusMessage(update.warning ? update.message : t(localeRef.current, 'statusReady'));
@@ -349,6 +358,13 @@ function App() {
             isGeneratingLrc={Boolean(
               processingJob &&
                 processingJob.kind === 'lrc' &&
+                processingJob.songName === selectedSong?.name &&
+                processingJob.stage !== 'done' &&
+                processingJob.stage !== 'error'
+            )}
+            isGeneratingScore={Boolean(
+              processingJob &&
+                processingJob.kind === 'nmn' &&
                 processingJob.songName === selectedSong?.name &&
                 processingJob.stage !== 'done' &&
                 processingJob.stage !== 'error'

@@ -19,7 +19,7 @@ Node.js 后端，负责处理繁重的工作、文件处理和 AI 推理。
 - **人声音轨 VAD 与哼唱/幻觉过滤 (`src/ai/vocalVad.ts`, `src/ai/lrcPostProcess.ts`)：** 16kHz 人声音轨自适应能量 VAD 配合声学哼唱分类（高频辅音能量比、95 分位过零率、音节能量调制），以及 gzip 压缩比（`> 2.4`）、语速合理性、纯语气词、多语言黑名单和异常语种孤立行裁剪。
 - **AI 生成歌词 (`src/ai/generateLRC.ts`)：** 使用 `@huggingface/transformers` v4（默认量化版 `onnx-community/whisper-small`，可选 `tiny` / `base` / `whisper-large-v3-turbo`，本地缓存于 `userData/models`），内置整曲语言自动检测、复用 `encoder_outputs` 的单次编码 `<|nocaptions|>` (`no_speech_prob`) 门控与防循环解码参数（`condition_on_previous_text: false`、`no_repeat_ngram_size: 4`）。
 - **GitHub 更新模块 (`src/updater.ts`)：** 打包版本使用 `electron-updater` 对接 GitHub Releases (`TZFC/Kareoke`) 自动下载安装，源码运行环境通过 `git fetch` / `git pull --ff-only` 与自动构建（并回退至 GitHub Releases API）拉取更新，并通过 IPC 实时广播 `update-status` 状态。
-- **AI 生成简谱 (`src/ai/generateNMN.ts`)：** 使用 `@spotify/basic-pitch` 配合加速的 `@tensorflow/tfjs-backend-wasm`（SIMD/XNNPACK）后端与本地文件系统 TFJS `IOHandler` 评估 22050Hz 单声道人声轨，提取 MIDI 音高并将其映射到简谱记号。
+- **AI 生成简谱 (`src/ai/generateNMN.ts`, `src/ai/jianpuFormatter.ts`)：** 使用 `@spotify/basic-pitch`（缓存 `GraphModel`，运行于 `@tensorflow/tfjs-backend-wasm`）提取人声主旋律，经大调调号识别、IOI 速度/节拍相位估计、滑音过滤与 4/4 小节量化生成标准简谱（由 `JianpuView.tsx` 排版渲染或解锁文本编辑，并支持通过 `generate-song-nmn` 按需重新生成）。
 
 ### 2. 渲染进程 (`src/renderer/App.tsx`)
 React 前端，负责 UI 呈现和 Web Audio API 实时音频处理。逻辑被清晰地模块化为多个自定义 Hook：

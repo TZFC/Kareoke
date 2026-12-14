@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   processFile: (filePath: string) => ipcRenderer.invoke('process-file', filePath),
   generateSongLrc: (name: string, options?: { model?: string; language?: string }) =>
     ipcRenderer.invoke('generate-song-lrc', name, options),
+  generateSongNmn: (name: string) => ipcRenderer.invoke('generate-song-nmn', name),
   deleteSong: (name: string) => ipcRenderer.invoke('delete-song', name),
   onProcessingJob: (callback: (event: any, data: any) => void) => {
     ipcRenderer.on('processing-job-update', callback);
