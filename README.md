@@ -8,7 +8,7 @@ Welcome to **Peachy Karaoke**, the ultimate completely offline, AI-powered karao
 
 ### 🎙️ AI Audio & Video Separation (GPU-Accelerated)
 Peachy Karaoke features the state-of-the-art **Demucs** AI model built right in, accelerated via **DirectML GPU execution** on Windows (with automatic CPU fallback) and cached across imports.
-Drop any audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, `.m4v`, `.flv`, `.wmv`) file into the app to automatically extract and separate the instrumental backing track from the vocals.
+Drop any audio (`.mp3`, `.wav`, `.flac`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.wma`, `.aiff`, `.aif`, `.alac`, `.ape`, `.wv`, `.ac3`, `.mka`, `.amr`, `.mp2`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, `.m4v`, `.flv`, `.wmv`) file into the app to automatically extract and separate the instrumental backing track from the vocals.
 
 ### 🎬 Studio Layout & Karaoke Stage
 - **Resizable Zero-Scroll Studio Workspace:** Compact header bar, full scrollable song library on the left, always-visible Stage + Transport + permanent Audio Devices & Mic/Reverb panel + Live Mix & Routing Matrix in the center, and a dedicated 3-tab right panel (**Lyrics + Score** default merged songbook view, **Lyrics (.lrc)**, **Jianpu Score**). Drag any panel edge or corner to resize (double-click to reset); layout dimensions are saved automatically.
@@ -44,7 +44,7 @@ Whether you are practicing pitch or learning a song, Peachy uses **Spotify Basic
 ## Getting Started
 
 1. **Launch the App:** Open Peachy Karaoke.
-2. **Add Music or Video:** Drag and drop any supported audio (`.mp3`, `.wav`) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, etc.) file directly into the application window.
+2. **Add Music or Video:** Drag and drop any supported audio (`.mp3`, `.wav`, `.flac`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.wma`, `.aiff`, `.ape`, etc.) or video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.avi`, etc.) file directly into the application window.
 3. **Sing While AI Works in the Background:** Imports run asynchronously in a dedicated background worker process with a compact progress bar and checkpoints (**Vocal Separation** → **Lyrics**), so you can keep browsing and singing existing songs without any stutter.
 4. **Sing!:** Select your Microphone from the dropdown menu, adjust your reverb, and enjoy!
 

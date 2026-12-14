@@ -3,7 +3,7 @@ export type Locale = 'en-US' | 'zh-CN';
 const translations = {
   'en-US': {
     appTitle: 'PeachyKareoke',
-    dropHint: 'Drop audio (WAV, MP3) or video (MP4, WebM, MOV, MKV) here',
+    dropHint: 'Drop audio (MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, WMA, APE...) or video (MP4, WebM, MOV, MKV) here',
     processing: 'Processing',
     searchPlaceholder: 'Search song title',
     playback: 'Playback',
@@ -116,7 +116,7 @@ const translations = {
   },
   'zh-CN': {
     appTitle: '桃子卡拉OK',
-    dropHint: '将音频 (WAV, MP3) 或视频 (MP4, WebM, MOV, MKV) 拖到此处开始分离',
+    dropHint: '将音频 (MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, WMA, APE 等) 或视频 (MP4, WebM, MOV, MKV) 拖到此处开始分离',
     processing: '处理中',
     searchPlaceholder: '搜索歌曲标题',
     playback: '播放控制',

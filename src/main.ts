@@ -64,7 +64,18 @@ function getMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   switch (ext) {
     case '.wav': return 'audio/wav';
-    case '.mp3': return 'audio/mpeg';
+    case '.mp3':
+    case '.mp2': return 'audio/mpeg';
+    case '.flac': return 'audio/flac';
+    case '.m4a':
+    case '.alac': return 'audio/mp4';
+    case '.aac': return 'audio/aac';
+    case '.ogg': return 'audio/ogg';
+    case '.opus': return 'audio/opus';
+    case '.wma': return 'audio/x-ms-wma';
+    case '.aiff':
+    case '.aif': return 'audio/aiff';
+    case '.mka': return 'audio/x-matroska';
     case '.mp4':
     case '.m4v': return 'video/mp4';
     case '.webm': return 'video/webm';

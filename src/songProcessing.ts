@@ -15,7 +15,25 @@ export interface SongProcessingDirs {
   ensureDirectories: () => Promise<void>;
 }
 
-const AUDIO_EXTENSIONS = ['.mp3', '.wav'];
+const AUDIO_EXTENSIONS = [
+  '.mp3',
+  '.wav',
+  '.flac',
+  '.m4a',
+  '.aac',
+  '.ogg',
+  '.opus',
+  '.wma',
+  '.aiff',
+  '.aif',
+  '.alac',
+  '.ape',
+  '.wv',
+  '.ac3',
+  '.mka',
+  '.amr',
+  '.mp2'
+];
 const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.mov', '.mkv', '.avi', '.m4v', '.flv', '.wmv'];
 const BROWSER_NATIVE_VIDEO_EXTENSIONS = ['.mp4', '.webm', '.m4v'];
 export const SUPPORTED_MEDIA_EXTENSIONS = [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS];
@@ -59,7 +77,7 @@ export async function processImportedSong(originalPath: string, dirs: SongProces
   const extension = path.extname(originalPath).toLowerCase();
   if (!SUPPORTED_MEDIA_EXTENSIONS.includes(extension)) {
     throw new Error(
-      '不支持的文件格式。支持音频 (MP3, WAV) 和视频 (MP4, WebM, MOV, MKV, AVI, M4V, FLV, WMV) / Unsupported format.'
+      '不支持的文件格式。支持音频 (MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, WMA, AIFF, APE 等) 和视频 (MP4, WebM, MOV, MKV, AVI, M4V, FLV, WMV) / Unsupported format.'
     );
   }
   const hasVideo = isVideoExtension(extension);
